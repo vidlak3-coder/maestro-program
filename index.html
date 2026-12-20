@@ -1,2 +1,65 @@
 <!DOCTYPE html>
-<html lang="cs"><head><meta charset="utf-8"><title>Maestro</title><meta http-equiv="refresh" content="0;url=denni-menu.html"><script>location.replace("denni-menu.html")</script></head><body><a href="denni-menu.html">Denní menu</a></body></html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maestro</title>
+<style>
+:root{--ink:#222;--mut:#777;--acc:#9b2d20;--line:#ddd}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.4 "Segoe UI",Arial,sans-serif;color:var(--ink);background:#f6f4f2}
+header{background:var(--acc);color:#fff;padding:14px 22px}
+header h1{margin:0;font-size:22px;font-weight:600;letter-spacing:.5px}
+main{max-width:1000px;margin:26px auto;padding:0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+a.tile{display:block;background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px 22px 18px;text-decoration:none;color:inherit;transition:box-shadow .15s,transform .15s}
+a.tile:hover{box-shadow:0 6px 20px rgba(0,0,0,.12);transform:translateY(-2px)}
+.tile .ic{font-size:34px}
+.tile h2{margin:6px 0 4px;font-size:20px;color:var(--acc)}
+.tile p{margin:0 0 10px;color:#555}
+.tile ul{margin:0;padding-left:18px;color:var(--mut);font-size:13px}
+.tile .bk{margin-top:12px;padding-top:8px;border-top:1px solid #eee;font-size:12px;color:var(--mut)}
+h3{margin:30px 0 8px;font-size:15px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.6px}
+.links a{display:inline-block;margin:0 14px 6px 0;color:var(--acc);text-decoration:none}
+.links a:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+<header><h1>🍽️ Maestro</h1></header>
+<main>
+  <div class="grid">
+    <a class="tile" href="jidelnicky.html#jidelnicek">
+      <div class="ic">📚</div><h2>Jídelníčky</h2>
+      <p>Měsíční jídelníčky restaurace.</p>
+      <ul><li>Historie a nový jídelníček</li><li>Seznam jídel a pravidla</li><li>Tisk jídelníčku</li></ul>
+      <div class="bk">Data: složka <b>data</b> na OneDrivu</div>
+    </a>
+    <a class="tile" href="denni-menu.html">
+      <div class="ic">🍽️</div><h2>Denní menu</h2>
+      <p>Tvorba a tisk denního menu.</p>
+      <ul><li>Plakáty a karty na stůl</li><li>Více vzhledů</li></ul>
+      <div class="bk">Ukládá se do složky <b>data\denni-menu</b></div>
+    </a>
+    <a class="tile" href="obedy/index.html">
+      <div class="ic">🥡</div><h2>Obědy</h2>
+      <p>Objednávky a rozvoz obědů.</p>
+      <ul><li>Zadávání a kuchyň</li><li>Štítky a vyúčtování</li><li>Strávníci a ceny</li></ul>
+      <div class="bk" id="bkO">Data: cloud (Firebase), záloha do <b>data\obedy</b></div>
+    </a>
+  </div>
+
+  <h3>Rychlé odkazy</h3>
+  <div class="links">
+    <a href="jidelnicky.html#jidla">Jídla a pravidla</a>
+    <a href="jidelnicky.html#data">Data a nastavení</a>
+    <a href="nastaveni.html">⚙️ Nastavení a stav záloh</a>
+    <a href="obedy/index.html">Obědy – záloha a import</a>
+  </div>
+</main>
+<script>
+/* Poslední záloha obědů (pokud ji tento prohlížeč zná) */
+try{var d=localStorage.getItem('obedy-bk-day');var el=document.getElementById('bkO');
+  if(d&&el)el.innerHTML='Poslední záloha do složky <b>data\\obedy</b>: '+d}catch(e){}
+</script>
+</body>
+</html>
