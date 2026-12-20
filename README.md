@@ -10,8 +10,13 @@ Tady je jen **program** (kód). Žádná data restaurace – ta jsou ve složce 
   - `maestro-data.json` – uložené jídelníčky, oblíbená/smazaná/sloučená jídla, nastavení (zapisuje se automaticky při každé změně),
   - `jidelnicky\` – hotové jídelníčky (JSON) k případnému načtení.
 
-## Soubory programu
-`index.html`, `denni-menu.html`, `jidelnicky.html`, `tisk-jidelnicku.html`, `kod.js`, `tisk.js`, `boot.js`.
+## Struktura
+- `index.html` – úvodní stránka (dlaždice), `nastaveni.html` – stav záloh
+- `jidelnicky/` – generátor jídelníčků a tisk
+- `denni-menu/` – denní menu
+- `obedy/` – objednávky a rozvoz obědů (Firebase, vlastní service worker)
+- `spolecne/` – sdílený kód (`boot.js`, `kod.js`, `tisk.js`)
+- `data/` – data (mimo git)
 
 ## Zveřejnění přes GitHub Pages
 Repozitář → Settings → Pages → větev `main`, složka `/ (root)`. Pozor: GitHub Pages jsou veřejné, ale v repozitáři nejsou žádná data jídelníčků (složka `data` se nenahrává).

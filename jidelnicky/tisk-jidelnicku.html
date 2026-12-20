@@ -67,11 +67,11 @@ body{background:#e6e6e6}
 </style>
 </head>
 <body>
-<header class="top"><h1><a class="home" href="denni-menu.html" title="Denní menu (hlavní stránka)">🍽️ Maestro – tisk jídelníčku</a></h1><div class="nav"><a href="jidelnicky.html#jidelnicek" style="font-weight:700;border-bottom:2px solid #fff">Jídelníček</a><a href="denni-menu.html">Denní menu</a><a href="jidelnicky.html#jidla">Jídla a pravidla</a><a href="jidelnicky.html#data">Data a nastavení</a></div><a href="jidelnicky.html#jidelnicek" style="margin-left:auto;background:rgba(255,255,255,.2);padding:5px 12px;border-radius:6px">← Zpět na jídelníček</a></header>
+<header class="top"><h1><a class="home" href="../denni-menu/denni-menu.html" title="Denní menu (hlavní stránka)">🍽️ Maestro – tisk jídelníčku</a></h1><div class="nav"><a href="jidelnicky.html#jidelnicek" style="font-weight:700;border-bottom:2px solid #fff">Jídelníček</a><a href="../denni-menu/denni-menu.html">Denní menu</a><a href="jidelnicky.html#jidla">Jídla a pravidla</a><a href="jidelnicky.html#data">Data a nastavení</a></div><a href="jidelnicky.html#jidelnicek" style="margin-left:auto;background:rgba(255,255,255,.2);padding:5px 12px;border-radius:6px">← Zpět na jídelníček</a></header>
 <div class="ctl"><div class="card"><div class="row2"><b>Měsíc:</b><select id="mon"></select><input id="yr" type="number" style="width:84px"><b style="margin-left:14px">Varianta:</b><select id="varSel"></select><b style="margin-left:14px">Verze (okraje):</b><select id="ver"></select></div><div class="row2"><button class="pri" id="bPrint1">🖨️ Tisk vybrané verze</button><button class="sec" id="bPrintAll">🖨️ Zkušební tisk všech 5 verzí (10 listů)</button><span id="info" class="mu"></span></div><p class="mu">Strana 1 (vnitřek): dny 1–24 ve třech sloupcích. Strana 2 (vnějšek): vlevo titulka s polévkami, jménem, adresou a telefonem, vpravo zbývající dny. Tisk: A4 na šířku, oboustranně, měřítko 100 %, okraje „žádné“ a zapnuté „Grafika na pozadí“. Čím menší okraj, tím větší písmo – zkuste, co vaše tiskárna ještě vytiskne.</p></div></div>
 <div id="pvw"><div id="pv"><div id="pvIn"></div></div></div>
 <div id="printArea"></div>
-<script src="boot.js" data-libs="kod.js"></script>
+<script src="../spolecne/boot.js" data-libs="../spolecne/kod.js"></script>
 <script type="text/x-maestro">
 
 const VER=[['1 – okraje 10 mm (originál)','10mm','9mm'],['2 – okraje 7 mm','7mm','7mm'],['3 – okraje 4 mm (doporučeno)','4mm','4mm'],['4 – okraje 3 mm','3mm','3mm'],['5 – okraje 1,5 mm (skoro ke kraji)','1.5mm','1.5mm']];
