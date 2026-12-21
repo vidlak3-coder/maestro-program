@@ -20,11 +20,14 @@ let store=(function(){let s=null;try{s=JSON.parse(localStorage.getItem('maestro_
  s={};try{const o=JSON.parse(localStorage.getItem('maestro_saved')||'{}');for(const ym in o){const [y,m]=ym.split('-').map(Number);s[ym]=[{id:'v1',name:MN[m-1]+' '+y,final:true,ts:Date.now(),days:o[ym]}]}}catch(e){}
  return s})();
 let saved={}; // 'YYYY-MM' -> dny finální varianty (jen ty se počítají)
-function rebuildSaved(){saved={};for(const ym in store){const f=(store[ym]||[]).find(v=>v.final);if(f)saved[ym]=f.days}}
+function rebuildSaved(){saved={};for(const ym in store){const f=(store[ym]||[]).find(v=>v.final);if(f)saved[ym]=f.finalDays||f.days}}
 function saveStore(){localStorage.setItem('maestro_v2',JSON.stringify(store));rebuildSaved()}
 rebuildSaved();
 function newVid(){return 'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
-function setFinal(ym,vid){(store[ym]||[]).forEach(v=>{v.final=(v.id===vid)});saveStore()}
+/* finální = „zmrazený“ obsah v okamžiku označení (finalDays). Další úpravy varianty finální verzi nepřepíšou, jen se ukáže upozornění. */
+function setFinal(ym,vid){(store[ym]||[]).forEach(v=>{v.final=(v.id===vid);if(v.final)v.finalDays=JSON.parse(JSON.stringify(v.days));else delete v.finalDays});saveStore()}
+function finalChanged(v){return !!(v&&v.final&&v.finalDays&&JSON.stringify(v.days)!==JSON.stringify(v.finalDays))}
+function revertFinal(ym,vid){const v=(store[ym]||[]).find(x=>x.id===vid);if(!v||!v.finalDays)return false;v.days=JSON.parse(JSON.stringify(v.finalDays));v.ts=Date.now();saveStore();return true}
 function defaultName(ym){const [y,m]=ym.split('-').map(Number);return MN[m-1]+' '+y+' – '+(((store[ym]||[]).length)+1)}
 const cfg=Object.assign({gap:14,soupGap:14},JSON.parse(localStorage.getItem('maestro_cfg')||'{}'));
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');

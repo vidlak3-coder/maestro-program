@@ -33,9 +33,33 @@
   }
   function currentDM() { try { return JSON.parse(localStorage.getItem('maestro_daily') || '{}'); } catch (e) { return {}; } }
   function b64(s) { var by = new TextEncoder().encode(s), bin = ''; for (var i = 0; i < by.length; i++) bin += String.fromCharCode(by[i]); return btoa(bin); }
+  /* token se navíc ukládá do cloudu (Firestore, kolekce maestro_secrets) – chráněno pravidly jen pro váš Google účet */
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function cdb() {
+    for (var i = 0; i < 25; i++) {
+      if (window.firebase && firebase.apps && firebase.apps.length) {
+        var u = await new Promise(function (ok) { var t = setTimeout(function () { ok(null); }, 3000), off = firebase.auth().onAuthStateChanged(function (x) { clearTimeout(t); off(); ok(x); }); });
+        return u ? firebase.firestore() : null;
+      }
+      await sleep(200);
+    }
+    return null;
+  }
+  async function ensureToken() {
+    var t = get(TK); if (t) return t;
+    try { var db = await cdb(); if (!db) return ''; var d = await db.collection('maestro_secrets').doc('menicka').get(); if (d.exists && d.data().token) { set(TK, d.data().token); return d.data().token; } } catch (e) {}
+    return '';
+  }
+  async function saveToken(v) {
+    v = (v || '').trim(); set(TK, v);
+    var db = await cdb(); if (!db) return false;
+    var ref = db.collection('maestro_secrets').doc('menicka');
+    if (v) await ref.set({ token: v, saved: new Date().toISOString() }); else await ref.delete();
+    return true;
+  }
   function feedUrl() { var p = repo().split('/'); return 'https://' + p[0] + '.github.io/' + p[1] + '/' + FILE; }
   async function publish() {
-    var tok = get(TK);
+    var tok = await ensureToken();
     if (!tok) throw new Error('Chybí přístupový token (Nastavení → Meníčka.cz).');
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo())) throw new Error('Repozitář musí mít tvar vlastnik/nazev.');
     var f = build(currentDM());
@@ -51,5 +75,5 @@
     return { same: false, items: f.items, days: f.days };
   }
   window.MENICKA = { build: build, currentDM: currentDM, publish: publish, feedUrl: feedUrl, repo: repo, defaultRepo: DEFAULT_REPO,
-    getToken: function () { return get(TK); }, setToken: function (v) { set(TK, (v || '').trim()); }, setRepo: function (v) { set(RK, (v || '').trim()); } };
+    getToken: function () { return get(TK); }, ensureToken: ensureToken, saveToken: saveToken, setRepo: function (v) { set(RK, (v || '').trim()); } };
 })();

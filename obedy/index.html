@@ -246,7 +246,7 @@ table.t{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 </main>
 
 <main id="v-prices" class="band hide">
-  <div class="row"><h2 id="cTitle" style="font-size:30px"></h2><span style="flex:1"></span><button class="pri" id="jmB">Nahrát jídelníček (Word)…</button><input type="file" id="jmF" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hide"></div>
+  <div class="row"><h2 id="cTitle" style="font-size:30px"></h2><span style="flex:1"></span></div>
   <p class="muted" style="max-width:760px;margin:6px 0 0">Cena menu se zadává <b>včetně jedné polévky</b>. Menu bez polévky = cena − sleva (10 Kč), každá polévka navíc k menu = +25 Kč, samotná polévka bez menu = 10 Kč. Cena 0 znamená, že se to menu ten den nevaří.</p>
   <div class="form">
     <label>Výchozí cena A<input type="number" id="dA"></label>
@@ -789,6 +789,25 @@ async function importJson(file){if(!db)return toast('Aplikace není připojená 
     try{for(let i=0;i<ok.length;i+=400){const b=db.batch();ok.slice(i,i+400).forEach(([p,v])=>b.set(db.doc(p),v));await b.commit();stamp();done+=Math.min(400,ok.length-i);$('#jInfo').textContent=`Nahráno ${done} / ${ok.length}…`}
       m.classList.add('hide');toast(`Hotovo – nahráno ${done} záznamů.`);$('#jInfo').textContent=''}
     catch(e){m.classList.add('hide');toast('Nahrávání se zastavilo ('+(e.code||e.message)+'). Nahráno '+done+' záznamů.')}}}
+/* ---------- ceny automaticky z jídelníčku (finální varianta měsíce v programu Maestro, cloud maestro/data) ---------- */
+async function autoCeny(){
+  try{
+    const s=await db.doc('maestro/data').get();if(!s.exists||!s.data().json)return;
+    const keys=(JSON.parse(s.data().json)||{}).keys||{};const store=JSON.parse(keys.maestro_v2||'{}');
+    const t=new Date(),cur=t.getFullYear()+'-'+pad(t.getMonth()+1);let tot=0,mon=[];
+    for(const key of Object.keys(store).sort()){
+      if(key<cur)continue; // minulé měsíce se nemění
+      const f=(store[key]||[]).find(v=>v.final);if(!f)continue;const days=f.finalDays||f.days;if(!Array.isArray(days)||!days.length)continue;
+      const dp={};for(const d of days){const n=+String(d.date||'').slice(8,10);if(!n)continue;dp[n]=d.closed?[0,0,0]:[0,1,2].map(i=>Number(d.items&&d.items[i]&&d.items[i].p)||0)}
+      const src=JSON.stringify(dp);let h=0;for(let i=0;i<src.length;i++)h=(h*31+src.charCodeAt(i))|0;h=String(h);
+      const ms=await db.doc('months/'+key).get().catch(()=>null);const cd=ms&&ms.exists?ms.data():{};
+      if(cd.src===h)continue; // tento stav jídelníčku už se převzal (ruční úpravy cen v obědech se tím nepřepisují)
+      const old=cd.p||{},np=Object.assign({},old);let ch=0;
+      for(const d in dp){const o=Array.isArray(old[d])?old[d].map(Number):null;if(!o||o.join()!==dp[d].join())ch++;np[d]=dp[d]}
+      if(await saveDoc('months/'+key,{p:np,src:h},true)&&ch){tot+=ch;mon.push(MN[+key.slice(5)-1]+' '+key.slice(0,4)+' ('+ch+' dní)')}
+    }
+    if(tot)toast('Ceny převzaty z jídelníčku: '+mon.join(', ')+'.');
+  }catch(e){console.warn('autoCeny',e)}}
 /* ---------- jídelníček z Wordu ---------- */
 async function readMenu(file){if(!db)return toast('Aplikace není připojená k databázi. Otevřete ji přes adresu vidlak3-coder.github.io/obedy a přihlaste se.');
   if(!/\.docx$/i.test(file.name))return toast('Nahrajte jídelníček ve formátu .docx (Word 2007 a novější).');
@@ -821,8 +840,6 @@ async function showMenu(key,days){
   <div class="row"><button class="pri" id="jmOk">Uložit ceny</button><button id="jmNo">Zrušit</button></div></div>`;m.classList.remove('hide');
   $('#jmNo').onclick=()=>m.classList.add('hide');
   $('#jmOk').onclick=async()=>{if(await saveDoc('months/'+key,{p:np})){m.classList.add('hide');if(key!==S.month)setMonth(key);cDraft=null;toast(`Ceny za ${MN[mo-1]} ${y} uloženy podle jídelníčku.`);render()}}}
-$('#jmB').onclick=()=>{if(!db)return toast('Aplikace není připojená k databázi. Otevřete ji přes adresu vidlak3-coder.github.io/obedy a přihlaste se.');$('#jmF').click()};
-$('#jmF').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)readMenu(f)};
 $('#jExp').onclick=exportJson;$('#bkDir').onclick=()=>autoBackup(true);$('#jImpB').onclick=()=>{if(!db)return toast('Aplikace není připojená k databázi. Otevřete ji přes adresu vidlak3-coder.github.io/obedy a přihlaste se.');$('#jImp').click()};
 $('#jImp').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importJson(f)};
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
@@ -851,7 +868,7 @@ function denied(e){if(e&&e.code==='permission-denied'){$('#login').classList.rem
   $('#logout').onclick=()=>guard(()=>auth.signOut().then(()=>location.reload()));
   auth.onAuthStateChanged(u=>{
     if(!u){$('#login').classList.remove('hide');$('#logout').classList.add('hide');for(const v of document.querySelectorAll('main,#pal'))v.classList.add('hide');$('#sync').lastChild.textContent='Nepřihlášen';return}
-    $('#login').classList.add('hide');$('#logout').classList.remove('hide');$('#logout').title=u.email||'';render();start();setTimeout(()=>autoBackup(false),10000)});
+    $('#login').classList.add('hide');$('#logout').classList.remove('hide');$('#logout').title=u.email||'';render();start();setTimeout(()=>autoCeny(),3000);setTimeout(()=>autoBackup(false),10000)});
 })();
 }
 </script>

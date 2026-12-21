@@ -48,7 +48,7 @@ table{border-collapse:collapse;width:100%;margin-top:6px}td{padding:5px 8px;bord
     <div class="row"><label class="mut" style="min-width:150px">Přístupový token GitHub</label><input id="mnkTok" type="password" autocomplete="off" placeholder="github_pat_…" style="flex:1;min-width:200px"></div>
     <div class="row"><button id="mnkSave" class="sec">Uložit nastavení</button><button id="mnkPub">📤 Nahrát feed teď</button><span id="mnkSt" class="mut"></span></div>
     <div class="mut" style="margin-top:8px">Adresa feedu pro Meníčka.cz: <b id="mnkUrl"></b> <button id="mnkCp" class="sec" type="button">Kopírovat</button></div>
-    <div class="mut" style="margin-top:8px">Token se uloží <b>jen v tomto prohlížeči</b> (ne do dat ani do cloudu). Vytvoříte ho na GitHubu: Settings → Developer settings → Fine-grained tokens, jen pro tento repozitář, oprávnění <i>Contents: Read and write</i>.</div>
+    <div class="mut" style="margin-top:8px">Token se uloží v tomto prohlížeči a <b>i do cloudu pod vaším Google účtem</b> (databáze je zamčená jen pro váš účet), takže ho po přihlášení použijete na každém zařízení. Vytvoříte ho na GitHubu: Settings → Developer settings → Fine-grained tokens, <b>jen pro repozitář s feedem</b> (<i>maestro-menicka</i>), oprávnění <i>Contents: Read and write</i>.</div>
   </div>
 </main>
 <script src="spolecne/menicka.js"></script>
@@ -56,9 +56,9 @@ table{border-collapse:collapse;width:100%;margin-top:6px}td{padding:5px 8px;bord
 (function(){var $=function(i){return document.getElementById(i)},M=window.MENICKA;if(!M)return;
  function st(t,c){$('mnkSt').textContent=t;$('mnkSt').className='mut '+(c||'')}
  function url(){$('mnkUrl').textContent=M.feedUrl()}
- $('mnkRepo').value=M.repo();$('mnkTok').value=M.getToken();url();
- $('mnkSave').onclick=function(){M.setRepo($('mnkRepo').value===M.defaultRepo?'':$('mnkRepo').value);M.setToken($('mnkTok').value);url();st('✔ Uloženo.','ok')};
- $('mnkPub').onclick=async function(){$('mnkSave').onclick();st('Odesílám…');$('mnkPub').disabled=true;
+ $('mnkRepo').value=M.repo();$('mnkTok').value=M.getToken();url();M.ensureToken().then(function(t){if(t&&!$('mnkTok').value)$('mnkTok').value=t});
+ $('mnkSave').onclick=async function(){M.setRepo($('mnkRepo').value===M.defaultRepo?'':$('mnkRepo').value);url();st('Ukládám…');try{var c=await M.saveToken($('mnkTok').value);st(c?'✔ Uloženo (v tomto prohlížeči i v cloudu – použije se na každém zařízení po přihlášení).':'✔ Uloženo jen v tomto prohlížeči (cloud není dostupný – přihlaste se).','ok')}catch(e){st('Uloženo jen v tomto prohlížeči, do cloudu se nepovedlo: '+(e.message||e),'warn')}};
+ $('mnkPub').onclick=async function(){await $('mnkSave').onclick();st('Odesílám…');$('mnkPub').disabled=true;
   try{var r=await M.publish();st(r.same?'Feed je aktuální (beze změny).':'✔ Feed nahrán ('+r.days+' dní, '+r.items+' položek). Na webu bude za cca minutu.','ok')}catch(e){st('✘ '+(e.message||e),'bad')}finally{$('mnkPub').disabled=false}};
  $('mnkCp').onclick=function(){navigator.clipboard.writeText(M.feedUrl()).then(function(){st('Adresa zkopírována.','ok')})};
 })();

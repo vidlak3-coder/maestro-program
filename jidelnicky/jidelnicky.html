@@ -101,7 +101,7 @@ button.pri2{background:var(--acc)!important;color:#fff!important;border-color:va
    <b>Název:</b><input id="varName" type="text" style="width:210px">
    <button id="bGen" class="pri2">🎲 Vygenerovat</button></div>
    <div class="row2"><button id="bUndo" title="Zpět (Ctrl+Z)">↶ Zpět</button><button id="bRedo" title="Znovu (Ctrl+Y)">↷ Znovu</button><button id="bRules">⚙ Poměr masa</button>
-    <span style="flex:1"></span><button id="bFinal">★ Označit jako finální</button><button id="bSave" title="Uložit do složky s daty (Ctrl+S)">💾 Uložit (Ctrl+S)</button><button id="bVers" title="Posledních 10 uložených verzí tohoto měsíce">🕘 Uložené verze</button><button id="bSaveDir" title="Změnit složku, do které se ukládá">📁 Složka…</button><button id="bWord">📄 Word</button><button id="bPrint" class="pri2">🖨️ Tisk</button><button id="bDel" title="Smazat tuto variantu">🗑 Smazat</button></div>
+    <span style="flex:1"></span><button id="bFinal">★ Označit jako finální</button><button id="bRevert" style="display:none;background:#b45309;color:#fff" title="Vrátí jídelníček do podoby, jak byl označen jako finální">↩ Vrátit na finální</button><button id="bSave" title="Uložit do složky s daty (Ctrl+S)">💾 Uložit (Ctrl+S)</button><button id="bVers" title="Posledních 10 uložených verzí tohoto měsíce">🕘 Uložené verze</button><button id="bSaveDir" title="Změnit složku, do které se ukládá">📁 Složka…</button><button id="bWord">📄 Word</button><button id="bPrint" class="pri2">🖨️ Tisk</button><button id="bDel" title="Smazat tuto variantu">🗑 Smazat</button></div>
    <div id="varInfo" class="mu"></div><div id="steps" style="margin-top:6px;font-size:13px"></div></div>
   <div class="two"><div><div id="note"></div><div id="days"></div></div>
    <div class="pvcol"><div class="row2"><b>Náhled (A4 jako papír)</b></div><div id="nPv" class="pv"><div id="nPvIn" class="pvin"></div></div></div></div>
@@ -1251,11 +1251,12 @@ function refreshVarUI(){const ym=ymSel(),vs=store[ym]||[];
  if(cur&&cur.vid)varSel.value=cur.vid;else if(cur&&!cur.vid&&varSel.querySelector('option[value=""]'))varSel.value='';
  if(document.activeElement!==varName)varName.value=cur&&cur.name?cur.name:defaultName(ym);
  const v=cur&&cur.vid&&vs.find(x=>x.id===cur.vid);
- document.getElementById('bFinal').disabled=!v||v.final;document.getElementById('bDel').disabled=!v;document.getElementById('bSave').disabled=!cur;document.getElementById('bPrint').disabled=!cur;
- document.getElementById('varInfo').innerHTML=!cur?'Vyberte měsíc a klikněte na <b>Vygenerovat</b>. Pro další variantu stejného měsíce změňte název (např. „… – 2“).':(v?(v.final?'★ Tato varianta je <b>finální</b> – počítá se do historie a statistik.':'Návrh – do statistik a hlídání opakování se <b>nepočítá</b>. Kliknutím na „Označit jako finální“ ji potvrdíte.'):'Zatím neuloženo (původní znění z Wordu).')}
+ if(v&&v.final&&!v.finalDays){v.finalDays=JSON.parse(JSON.stringify(v.days));saveStore()}const fch=finalChanged(v);document.getElementById('bFinal').disabled=!v||(v.final&&!fch);document.getElementById('bFinal').textContent=fch?'★ Označit tuto verzi jako novou finální':'★ Označit jako finální';document.getElementById('bRevert').style.display=fch?'':'none';document.getElementById('bDel').disabled=!v;document.getElementById('bSave').disabled=!cur;document.getElementById('bPrint').disabled=!cur;
+ document.getElementById('varInfo').innerHTML=!cur?'Vyberte měsíc a klikněte na <b>Vygenerovat</b>. Pro další variantu stejného měsíce změňte název (např. „… – 2“).':(v?(v.final?(fch?'<span style="color:#b45309">⚠ <b>Finální verze je přepsaná</b> – tento jídelníček se liší od toho, co jste označili jako finální. Do statistik se dál počítá původní finální verze. Tlačítkem „Vrátit na finální“ se vrátíte, nebo ji označte jako novou finální.</span>':'★ Tato varianta je <b>finální</b> – počítá se do historie a statistik.'):'Návrh – do statistik a hlídání opakování se <b>nepočítá</b>. Kliknutím na „Označit jako finální“ ji potvrdíte.'):'Zatím neuloženo (původní znění z Wordu).')}
 varSel.onchange=()=>{if(varSel.value)loadMonth(varSel.value);else loadMonth('')};
 varName.onchange=()=>{if(cur&&cur.vid){const v=(store[cur.ym]||[]).find(x=>x.id===cur.vid);if(v){v.name=varName.value.trim()||v.name;cur.name=v.name;saveStore();refreshVarUI()}}};
-document.getElementById('bFinal').onclick=()=>{if(!cur||!cur.vid)return;setFinal(cur.ym,cur.vid);buildPool();refreshVarUI()};
+document.getElementById('bFinal').onclick=()=>{if(!cur||!cur.vid)return;if(!confirm('Chcete tento jídelníček ('+(cur.name||cur.ym)+') označit jako finální?\n\nPozdější úpravy finální verzi nepřepíšou – jen se ukáže upozornění a půjde se na ni vrátit.'))return;setFinal(cur.ym,cur.vid);buildPool();refreshVarUI()};
+document.getElementById('bRevert').onclick=()=>{if(!cur||!cur.vid)return;if(!confirm('Vrátit jídelníček do podoby, jak byl označen jako finální? Vaše pozdější úpravy v této variantě se zahodí (starší verze zůstávají v „Uložené verze“, pokud jste je ukládali do složky).'))return;if(revertFinal(cur.ym,cur.vid)){loadMonth(cur.vid);buildPool();refreshVarUI();nPreview();toastMsg('Vráceno na finální verzi.')}};
 document.getElementById('bDel').onclick=()=>{if(!cur||!cur.vid)return;const v=(store[cur.ym]||[]).find(x=>x.id===cur.vid);if(!v||!confirm('Smazat variantu „'+v.name+'“? Nelze vrátit.'))return;
  store[cur.ym]=store[cur.ym].filter(x=>x.id!==cur.vid);if(!store[cur.ym].length)delete store[cur.ym];saveStore();buildPool();loadMonth()};
 document.getElementById('bWord').onclick=()=>saveDocx();
@@ -1365,7 +1366,7 @@ function renderMonList(){const el=document.getElementById('monList');if(!el)retu
  const set=new Set(Object.keys(store).filter(k=>(store[k]||[]).length));HIST.forEach(d=>set.add(d.date.slice(0,7)));
  const L=[...set].sort().reverse(),curYm=cur&&cur.ym;let html='',yr0=null;
  for(const ym of L){const [y,m]=ym.split('-').map(Number);if(y!==yr0){yr0=y;html+='<h4>'+y+'</h4>'}
-  const vs=store[ym]||[],f=vs.find(v=>v.final),tag=f?'★':vs.length?'✎':'';
+  const vs=store[ym]||[],f=vs.find(v=>v.final),tag=f?(finalChanged(f)?'★⚠':'★'):vs.length?'✎':'';
   html+='<a data-ym="'+ym+'" class="'+(ym===curYm?'on':'')+'" title="'+(f?'finální':vs.length?'rozpracováno':'původní z Wordu')+'"><span>'+MN[m-1]+'</span><small>'+tag+'</small></a>'}
  el.innerHTML='<h4 style="margin-top:2px">Jídelníčky</h4>'+html;
  const on=el.querySelector('a.on');if(on&&el._last!==curYm){on.scrollIntoView({block:'nearest'});el._last=curYm}}

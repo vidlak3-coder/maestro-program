@@ -151,15 +151,40 @@
   }
   window.MAESTRO_SYNC = function () { clearTimeout(syncTimer); syncTimer = setTimeout(syncFiles, 1500); };
   window.MAESTRO_DELETE = function (relPath) { try { if (CLOUD && CUSER) CLOUD.collection(FILES_COL).doc(fileId(relPath)).delete().catch(function () { }); } catch (e) { } };
+  /* rozklikávací panel s podrobnostmi o cloudu */
+  function cloudPanel(anchor) {
+    var old = document.getElementById('mae-cpanel'); if (old) { old.remove(); return; }
+    var d = document.createElement('div'); d.id = 'mae-cpanel'; d.className = 'noprint';
+    d.style.cssText = 'position:fixed;top:' + (anchor.getBoundingClientRect().bottom + 6) + 'px;right:12px;z-index:9500;width:340px;max-width:92vw;background:#fff;color:#222;border:1px solid #bbb;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.3);padding:14px 16px;font:13px/1.5 system-ui,sans-serif';
+    var esc = function (x) { return String(x).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); };
+    var row = function (k, v) { return '<div style="display:flex;gap:8px;padding:2px 0"><span style="color:#777;min-width:112px">' + k + '</span><span style="flex:1;word-break:break-word">' + v + '</span></div>'; };
+    var ok = !cloudErr;
+    d.innerHTML = '<div style="font-weight:700;font-size:15px;margin-bottom:6px;color:' + (ok ? '#1b6e2e' : '#b00020') + '">' + (ok ? '✔ Cloud funguje' : '✖ Problém s cloudem') + '</div>' +
+      row('Přihlášený účet', esc(CUSER.email || '?')) +
+      row('Poslední synchronizace', cloudOk ? 'dnes v ' + esc(cloudOk) : 'zatím od otevření stránky neproběhla') +
+      row('Stav', ok ? 'vše je aktuální' : esc(cloudErr)) +
+      row('Kde jsou data', VIRTUAL ? 'jen v cloudu (Firebase)' : 'složka <b>' + esc(DIR ? DIR.name : '?') + '</b> na počítači + kopie v cloudu') +
+      row('Poslední uložení', lastSaved ? esc(lastSaved) : 'od otevření stránky nic neuloženo') +
+      '<div style="color:#777;font-size:12px;margin:8px 0">Jídelníčky a denní menu se po přihlášení načtou na každém zařízení. Přístup má jen tento Google účet.</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button id="mae-cs" style="padding:5px 10px;cursor:pointer">🔄 Synchronizovat teď</button><button id="mae-co" style="padding:5px 10px;cursor:pointer">Odhlásit</button><button id="mae-cx" style="padding:5px 10px;cursor:pointer;margin-left:auto">Zavřít</button></div>';
+    document.body.appendChild(d);
+    var close = function () { d.remove(); document.removeEventListener('click', away, true); };
+    var away = function (e) { if (!d.contains(e.target) && e.target !== anchor) close(); };
+    setTimeout(function () { document.addEventListener('click', away, true); }, 0);
+    d.querySelector('#mae-cx').onclick = close;
+    d.querySelector('#mae-cs').onclick = function () { close(); try { window.MAESTRO_SYNC && window.MAESTRO_SYNC(); if (window.MAESTRO_FLUSH) window.MAESTRO_FLUSH(); } catch (e) { } setTimeout(function () { setBadge(lastSaved ? 'uloženo ' + lastSaved : 'načteno'); }, 2500); };
+    d.querySelector('#mae-co').onclick = function () { if (confirm('Odhlásit z Google účtu? Cloud pak přestane fungovat, dokud se znovu nepřihlásíte.')) firebase.auth().signOut().then(function () { location.reload(); }); };
+  }
+  /* stav cloudu: [text, barva] – vždy viditelný vpravo dole */
   function cloudStatus() {
-    if (CUSER) return cloudErr ? '☁ ' + cloudErr : '☁ ' + (CUSER.email || 'přihlášen') + (cloudOk ? ' · ' + cloudOk : '');
-    if (CLOUD) return '☁ nepřihlášen – klikněte sem';
-    return cloudErr ? '☁ vypnuto (' + cloudErr + ')' : '';
+    if (CUSER) return cloudErr ? ['☁ ✖ Cloud: ' + cloudErr, '#b00020'] : ['☁ ✔ Přihlášen (' + (CUSER.email || 'Google') + ') · cloud aktuální' + (cloudOk ? ' ' + cloudOk : ''), '#1b6e2e'];
+    if (CLOUD) return ['☁ ✖ NEPŘIHLÁŠEN – klikněte sem a přihlaste se přes Google', '#b00020'];
+    return ['☁ Bez cloudu' + (cloudErr ? ' (' + cloudErr + ')' : ''), '#8a5a00'];
   }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden' && timer) { clearTimeout(timer); timer = null; flush(); } });
 
   /* ---------- malý štítek vpravo dole ---------- */
-  var badge = null;
+  var badge = null, cbadge = null;
   function setBadge(t, bad) {
     if (!document.body) return;
     if (!badge) {
@@ -169,10 +194,25 @@
       var st = document.createElement('style'); st.textContent = '@media print{.noprint{display:none!important}}'; document.head.appendChild(st);
       document.body.appendChild(badge);
     }
-    badge.style.color = bad ? '#b00020' : '#333';
-    var cs = (typeof cloudStatus === 'function') ? cloudStatus() : '';
-    badge.textContent = '📁 ' + (DIR ? DIR.name : '') + ' · ' + t + (cs ? '  |  ' + cs : '');
-    badge.style.cursor = (CLOUD && !CUSER) ? 'pointer' : 'default';
+    var cs = cloudStatus();
+    badge.textContent = '📁 ' + (DIR ? DIR.name : '') + ' · ' + t;
+    badge.style.color = bad ? '#b00020' : '#555'; badge.style.fontSize = '11px';
+    /* stav cloudu (přihlášení) – vpravo v červené liště nahoře */
+    var hd = document.querySelector('header');
+    if (hd) {
+      if (!cbadge) {
+        cbadge = document.createElement('span'); cbadge.className = 'noprint';
+        cbadge.style.cssText = 'margin-left:auto;font:600 13px system-ui,sans-serif;background:#fff;border:2px solid #bbb;border-radius:14px;padding:3px 12px;white-space:nowrap';
+        if (getComputedStyle(hd).display !== 'flex') { hd.style.display = 'flex'; hd.style.alignItems = 'center'; hd.style.flexWrap = 'wrap'; }
+        hd.appendChild(cbadge);
+      }
+      cbadge.textContent = cs[0]; cbadge.style.color = cs[1]; cbadge.style.borderColor = cs[1];
+      cbadge.style.cursor = (CLOUD && !CUSER) ? 'pointer' : 'default';
+      cbadge.title = 'Klikněte pro podrobnosti';
+      cbadge.onclick = function (ev) { ev.stopPropagation(); if (CLOUD && !CUSER) cloudLogin(); else cloudPanel(cbadge); };
+      badge.style.display = '';
+    } else { badge.textContent = cs[0] + '  |  ' + badge.textContent; }
+    badge.style.cursor = 'default';
     badge.onclick = function () { if (CLOUD && !CUSER) cloudLogin(); };
   }
 
