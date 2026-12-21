@@ -132,7 +132,7 @@ button.pri2{background:var(--acc)!important;color:#fff!important;border-color:va
  <div id="pctRows"></div><div class="ptot">Celkem: <b id="pctSum">100</b> %</div>
  <p class="mu">Stále platí: ve stejném dni ne dvakrát stejné maso ani příloha a stejné jídlo ne dřív než za <span id="mGap"></span> dní.</p>
  <div class="mb"><button id="mReset">Výchozí z historie</button><span style="flex:1"></span><button id="mCancel">Zavřít</button><button id="mOk" class="go">Vygenerovat měsíc</button></div></div></div>
-<script src="../spolecne/boot.js" data-libs="../spolecne/kod.js,../spolecne/tisk.js"></script>
+<script src="../spolecne/boot.js" data-libs="../spolecne/kod.js,../spolecne/tisk.js,../spolecne/docx-tisk.js"></script>
 
 <script type="text/x-maestro">
 /* ================= klasifikace jídel ================= */
@@ -1209,28 +1209,19 @@ function zipStore(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;
 const X=t=>String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 function wP(runs,o={}){return`<w:p><w:pPr><w:spacing w:before="0" w:after="${o.after??0}"/>${o.tab?`<w:tabs><w:tab w:val="right" w:pos="${o.tab}"/></w:tabs>`:''}${o.jc?`<w:jc w:val="${o.jc}"/>`:''}</w:pPr>${runs}</w:p>`}
 function wR(t,o={}){return`<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>${o.b?'<w:b/>':''}<w:sz w:val="${o.sz||19}"/></w:rPr><w:t xml:space="preserve">${X(t)}</w:t></w:r>`}
-function wDay(d,tab){const dt=pd(d.date),hol=holiday(d.date)?' (Svátek)':'';
- let x=wP(wR(DN[dt.getDay()]+'  '+dt.getDate()+'. '+(dt.getMonth()+1)+'. '+dt.getFullYear()+hol,{b:1,sz:21}));
- if(d.closed)return x+wP(wR('Zavřeno',{b:1}));
- x+=wP(wR('POLÉVKA: '+(d.soup&&d.soup.n||''),{b:1}));
- for(const i of d.items)x+=wP(wR((i.g?i.g+'g ':'')+i.n)+`<w:r><w:tab/></w:r>`+wR((i.p??'')+',-'),{tab});
+function wDay(d,tab,z=0){const dt=pd(d.date),hol=holiday(d.date)?' (Svátek)':'';
+ let x=wP(wR(DN[dt.getDay()]+'  '+dt.getDate()+'. '+(dt.getMonth()+1)+'. '+dt.getFullYear()+hol,{b:1,sz:21-z}));
+ if(d.closed)return x+wP(wR('Zavřeno',{b:1,sz:19-z}));
+ x+=wP(wR('POLÉVKA: '+(d.soup&&d.soup.n||''),{b:1,sz:19-z}));
+ for(const i of d.items)x+=wP(wR((i.g?i.g+'g ':'')+i.n,{sz:19-z})+`<w:r><w:tab/></w:r>`+wR((i.p??'')+',-',{sz:19-z}),{tab});
  return x}
 function wTbl(rows,widths,borders){const bd=borders?'<w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(k=>`<w:${k} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join('')+'</w:tblBorders>':'';
  return`<w:tbl><w:tblPr><w:tblW w:w="${widths.reduce((a,b)=>a+b,0)}" w:type="dxa"/>${bd}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="70" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${rows.map(r=>`<w:tr><w:trPr><w:cantSplit/></w:trPr>${r.map((c,i)=>`<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/></w:tcPr>${c||wP('')}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`}
 function b64bytes(u){const b=atob(u.split(',')[1]),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a}
 function saveDocx(retBlob){if(!cur){alert('Nejdřív vygenerujte měsíc.');return}
- const [y,m]=cur.ym.split('-').map(Number),days=cur.days,W=16100;
- const tail=days.slice(24),grid=days.slice(0,24);
- const t1=wTbl(tail.map(d=>[wDay(d,W-200)]),[W],true);
- const img=`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="2000000" cy="2080000"/><wp:docPr id="1" name="Kuchař"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="chef.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2000000" cy="2080000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
- const left=wP(wR(MN[m-1][0].toUpperCase()+MN[m-1].slice(1)+' '+y,{b:1,sz:48}),{after:120})+wP(wR('JMÉNO, ADRESA ZÁKAZNÍKA :'))+wP('')+wP('')+wP(wR('TELEFON ZÁKAZNÍKA:'));
- const mid=wP(wR('Cena bez polévky -10,-',{b:1,sz:22}))+wP(wR('Maestro',{b:1,sz:72}))+wP(wR('Restaurace & pizzerie',{sz:32}))+wP(wR('Rozvoz jídel denně!',{b:1,sz:30}),{after:80})
-  +wP(wR('OBĚDY: ',{b:1,sz:22})+wR('Objednávky: od 10.00 h    Rozvozy: od 11.00 h',{sz:22}))+wP(wR('KONTAKT: ',{b:1,sz:22})+wR('603 830 262',{sz:22}))+wP(wR('WEB: ',{b:1,sz:22})+wR('www.maestro-restaurant.cz',{sz:22}))+wP(wR('ADRESA: ',{b:1,sz:22})+wR('Nádražní 820, Štramberk',{sz:22}));
- const t2=wTbl([[left,mid,wP(img,{jc:'right'})]],[4400,8300,3400],false);
- const rows=[];for(let r=0;r<8;r++)rows.push([0,1,2].map(c=>{const d=grid[c*8+r];return d?wDay(d,5100):''}));
- const t3=wTbl(rows,[5366,5367,5367],true);
- const body=t1+wP('',{after:60})+t2+`<w:p><w:r><w:br w:type="page"/></w:r></w:p>`+t3+wP('')
-  +'<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="400" w:right="400" w:bottom="300" w:left="300" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>';
+ const [y,m]=cur.ym.split('-').map(Number),days=cur.days;
+ /* vzhled stejný jako tisk (spolecne/docx-tisk.js) */
+ const body=maestroTiskBody(days,cur.ym,{pd,holiday,MN});
  const doc=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body}</w:body></w:document>`;
  const files=[
   {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'},
@@ -1303,8 +1294,8 @@ async function saveToDataFolder(){
   const base=(v.name||cur.ym).replace(/[\\/:*?"<>|]/g,'-'),fname=base+' ['+stamp+']'+(v.final?' FINAL':'')+'.json';
   const fh=await md.getFileHandle(fname,{create:true}),w=await fh.createWritable();
   await w.write(JSON.stringify({maestro:'jidelnicek',ym:cur.ym,name:v.name,final:v.final,saved:n.toISOString(),days:v.days},null,1));await w.close();
-  const L=await listVers(cur.ym);for(const o of L.filter(o=>!isFinalFile(o.name)).slice(KEEP_VERS)){try{await md.removeEntry(o.name)}catch(e){}}
-  savedVid=cur.vid;toastMsg('Uloženo do složky: '+cur.ym+' · '+Math.min(L.filter(o=>!isFinalFile(o.name)).length,KEEP_VERS)+' z max. '+KEEP_VERS+' verzí'+(L.some(o=>isFinalFile(o.name))?' (+ finální se nemažou)':''))}
+  const L=await listVers(cur.ym);for(const o of L.filter(o=>!isFinalFile(o.name)).slice(KEEP_VERS)){try{await md.removeEntry(o.name);if(window.MAESTRO_DELETE)window.MAESTRO_DELETE('jidelnicky/'+cur.ym+'/'+o.name)}catch(e){}}
+  if(window.MAESTRO_SYNC)window.MAESTRO_SYNC();savedVid=cur.vid;toastMsg('Uloženo do složky: '+cur.ym+' · '+Math.min(L.filter(o=>!isFinalFile(o.name)).length,KEEP_VERS)+' z max. '+KEEP_VERS+' verzí'+(L.some(o=>isFinalFile(o.name))?' (+ finální se nemažou)':''))}
  catch(e){toastMsg('Uložení se nepodařilo: '+(e&&e.message||e),true)}}
 document.getElementById('bSave').onclick=()=>saveToDataFolder();
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&String(e.key).toLowerCase()==='s'){const v1=document.getElementById('view1');if(v1&&v1.style.display!=='none'){e.preventDefault();saveToDataFolder()}}});

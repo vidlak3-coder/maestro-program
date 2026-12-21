@@ -37,15 +37,32 @@ table{border-collapse:collapse;width:100%;margin-top:6px}td{padding:5px 8px;bord
     <div class="mut" style="margin-top:8px">Záloha se zjišťuje podle času poslední změny souborů ve složce <b>data</b>. Jídelníčky se ukládají při každé změně, obědy jednou denně (nebo ručně).</div>
   </div>
 
-  <div class="card">
-    <h2>Ruční zálohy</h2>
-    <div class="row">
-      <a class="btn sec" href="jidelnicky/jidelnicky.html#data">Jídelníčky – data a záloha</a>
-      <a class="btn sec" href="obedy/index.html">Obědy – záloha do složky data</a>
-    </div>
-    <div class="mut" style="margin-top:8px">Záloha obědů potřebuje přihlášení ke Google účtu, proto se spouští v samotné části Obědy (tlačítko „Zálohovat do složky data“).</div>
+  <div class="card" id="odCard"></div>
+
+  <div class="card" id="gdCard"></div>
+
+  <div class="card" id="mnkCard">
+    <h2>📤 Meníčka.cz – automatické nahrávání denního menu</h2>
+    <div class="mut">Program z denního menu vyrobí soubor <b>menicka.xml</b> a nahraje ho na GitHub Pages. Meníčka.cz si ho každý den v 6:00 sama stáhnou. <b>Adresu souboru musíte jednou zapnout v administraci Meníček</b> (sekce XML feed / automatický import).</div>
+    <div class="row" style="margin-top:8px"><label class="mut" style="min-width:150px">Repozitář (vlastník/název)</label><input id="mnkRepo" style="flex:1;min-width:200px"></div>
+    <div class="row"><label class="mut" style="min-width:150px">Přístupový token GitHub</label><input id="mnkTok" type="password" autocomplete="off" placeholder="github_pat_…" style="flex:1;min-width:200px"></div>
+    <div class="row"><button id="mnkSave" class="sec">Uložit nastavení</button><button id="mnkPub">📤 Nahrát feed teď</button><span id="mnkSt" class="mut"></span></div>
+    <div class="mut" style="margin-top:8px">Adresa feedu pro Meníčka.cz: <b id="mnkUrl"></b> <button id="mnkCp" class="sec" type="button">Kopírovat</button></div>
+    <div class="mut" style="margin-top:8px">Token se uloží <b>jen v tomto prohlížeči</b> (ne do dat ani do cloudu). Vytvoříte ho na GitHubu: Settings → Developer settings → Fine-grained tokens, jen pro tento repozitář, oprávnění <i>Contents: Read and write</i>.</div>
   </div>
 </main>
+<script src="spolecne/menicka.js"></script>
+<script>
+(function(){var $=function(i){return document.getElementById(i)},M=window.MENICKA;if(!M)return;
+ function st(t,c){$('mnkSt').textContent=t;$('mnkSt').className='mut '+(c||'')}
+ function url(){$('mnkUrl').textContent=M.feedUrl()}
+ $('mnkRepo').value=M.repo();$('mnkTok').value=M.getToken();url();
+ $('mnkSave').onclick=function(){M.setRepo($('mnkRepo').value===M.defaultRepo?'':$('mnkRepo').value);M.setToken($('mnkTok').value);url();st('✔ Uloženo.','ok')};
+ $('mnkPub').onclick=async function(){$('mnkSave').onclick();st('Odesílám…');$('mnkPub').disabled=true;
+  try{var r=await M.publish();st(r.same?'Feed je aktuální (beze změny).':'✔ Feed nahrán ('+r.days+' dní, '+r.items+' položek). Na webu bude za cca minutu.','ok')}catch(e){st('✘ '+(e.message||e),'bad')}finally{$('mnkPub').disabled=false}};
+ $('mnkCp').onclick=function(){navigator.clipboard.writeText(M.feedUrl()).then(function(){st('Adresa zkopírována.','ok')})};
+})();
+</script>
 <script>
 (function(){
   var $=function(i){return document.getElementById(i)};
@@ -79,7 +96,206 @@ table{border-collapse:collapse;width:100%;margin-top:6px}td{padding:5px 8px;bord
         h=await window.showDirectoryPicker({mode:'readwrite',id:'maestro-data'});await setH(h)}
     }catch(e){}
     refresh()};
-  refresh();
+  window.__refreshStatus=refresh;refresh();
+})();
+
+/* ---------- zálohy po částech: Jídelníčky / Denní menu / Obědy -> OneDrive (složka) a Google Drive ---------- */
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  var FB='10.12.2',db=null,user=null,busy=false,KEEP=10,KEEP_PRE=5,gdTok=null,gdFolder=null,GD_FOLDER='Maestro zálohy';
+  var PARTS=[{id:'jidelnicky',label:'Jídelníčky'},{id:'denni-menu',label:'Denní menu'},{id:'obedy',label:'Obědy'}];
+  var MENU_KEYS=['maestro_daily','maestro_dm_names'];
+  function label(id){return PARTS.filter(function(p){return p.id===id})[0].label}
+  function ext(src){return new Promise(function(ok,ko){var e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=function(){ko(new Error('nelze načíst '+src))};document.head.appendChild(e)})}
+  function idb(){return new Promise(function(ok,ko){var r=indexedDB.open('maestro_data',1);r.onupgradeneeded=function(){r.result.createObjectStore('h')};r.onsuccess=function(){ok(r.result)};r.onerror=function(){ko(r.error)}})}
+  function getH(){return idb().then(function(d){return new Promise(function(ok){var q=d.transaction('h').objectStore('h').get('dir');q.onsuccess=function(){ok(q.result||null)};q.onerror=function(){ok(null)}})}).catch(function(){return null})}
+  function setH(h){return idb().then(function(d){return new Promise(function(ok){var t=d.transaction('h','readwrite');t.objectStore('h').put(h,'dir');t.oncomplete=ok;t.onerror=ok})}).catch(function(){})}
+  function stamp(){var d=new Date(),z=function(x){return String(x).padStart(2,'0')};return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'_'+z(d.getHours())+'-'+z(d.getMinutes())+'-'+z(d.getSeconds())}
+  function pretty(name){var m=name.match(/(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)-(\d\d)/);return m?(+m[3])+'. '+(+m[2])+'. '+m[1]+' '+m[4]+':'+m[5]:name}
+  function fid(p){return p.replace(/[^A-Za-z0-9_.-]/g,function(c){return '~'+c.charCodeAt(0).toString(16)+'~'})}
+  async function initCloud(){
+    if(db)return;
+    if(!/^https?:$/.test(location.protocol))throw new Error('Z disku (file) se přihlášení nedá – otevřete přes localhost nebo web.');
+    var base='https://www.gstatic.com/firebasejs/'+FB+'/firebase-';
+    await ext(base+'app-compat.js');await ext(base+'auth-compat.js');await ext(base+'firestore-compat.js');await ext('obedy/config.js');
+    if(!firebase.apps.length)firebase.initializeApp(window.FIREBASE_CONFIG);
+    user=await new Promise(function(ok){var t=setTimeout(function(){ok(null)},4000);firebase.auth().onAuthStateChanged(function(u){clearTimeout(t);ok(u)})});
+    db=firebase.firestore()}
+  async function ensureUser(){
+    await initCloud();
+    if(user)return;
+    var pr=new firebase.auth.GoogleAuthProvider();pr.setCustomParameters({prompt:'select_account'});
+    user=(await firebase.auth().signInWithPopup(pr)).user}
+  async function writeFile(root,path,text){var p=path.split('/'),h=root;for(var i=0;i<p.length-1;i++)h=await h.getDirectoryHandle(p[i],{create:true});
+    var w=await(await h.getFileHandle(p[p.length-1],{create:true})).createWritable();await w.write(text);await w.close()}
+
+  /* ---- čtení a zápis částí v cloudu ---- */
+  async function cloudData(){var dd=await db.collection('maestro').doc('data').get();return dd.exists&&dd.data().json?JSON.parse(dd.data().json):null}
+  async function cloudHist(){
+    var hm=await db.collection('maestro').doc('historie').get();if(!hm.exists||!hm.data().n)return null;
+    var parts=[];for(var i=0;i<hm.data().n;i++){var pp=await db.collection('maestro').doc('historie_'+i).get();parts.push(pp.exists?pp.data().part:'')}
+    var t=parts.join('');if(t.length!==hm.data().len)throw new Error('historie v cloudu je poškozená');return t}
+  async function cloudFiles(prefix){
+    var out={},fs=await db.collection('maestro_files').get();
+    fs.forEach(function(d){var f=d.data();if(f&&f.path&&f.path.indexOf(prefix)===0&&typeof f.text==='string')out[f.path]={text:f.text,mtime:f.mtime||0}});return out}
+  async function readPart(id){
+    var snap={maestro:'part',part:id,v:2,created:new Date().toISOString()};
+    if(id==='obedy'){snap.obedy={};for(var c of['config','months','customers','orders']){var q=await db.collection(c).get();q.docs.forEach(function(d){snap.obedy[c+'/'+d.id]=d.data()})}return snap}
+    var d=await cloudData(),keys=d?d.keys:{};snap.keys={};
+    Object.keys(keys).forEach(function(k){var menu=MENU_KEYS.indexOf(k)>=0;if((id==='denni-menu')===menu)snap.keys[k]=keys[k]});
+    if(id==='jidelnicky')snap.historie=await cloudHist();
+    snap.files=await cloudFiles(id+'/');return snap}
+  async function applyPart(id,snap,cur){
+    if(id==='obedy'){var ok=Object.keys(snap.obedy||{});for(var q=0;q<ok.length;q+=400){var b=db.batch();ok.slice(q,q+400).forEach(function(pth){b.set(db.doc(pth),snap.obedy[pth])});await b.commit()}return}
+    var d=await cloudData()||{keys:{}},keys={};
+    Object.keys(d.keys).forEach(function(k){var menu=MENU_KEYS.indexOf(k)>=0;if((id==='denni-menu')!==menu)keys[k]=d.keys[k]});   /* druhá část zůstane, jak je */
+    Object.keys(snap.keys||{}).forEach(function(k){keys[k]=snap.keys[k]});
+    var o={maestro:'data',saved:new Date().toISOString(),keys:keys};await db.collection('maestro').doc('data').set({saved:o.saved,json:JSON.stringify(o)});
+    if(id==='jidelnicky'&&snap.historie){var SZ=200000,n=Math.ceil(snap.historie.length/SZ);
+      for(var i=0;i<n;i++)await db.collection('maestro').doc('historie_'+i).set({i:i,part:snap.historie.slice(i*SZ,(i+1)*SZ)});
+      await db.collection('maestro').doc('historie').set({len:snap.historie.length,n:n,saved:new Date().toISOString()})}
+    var ks=Object.keys(snap.files||{});
+    for(var k=0;k<ks.length;k++)await db.collection('maestro_files').doc(fid(ks[k])).set({path:ks[k],mtime:snap.files[ks[k]].mtime||Date.now(),text:snap.files[ks[k]].text});
+    for(var p in (cur.files||{}))if(!(p in (snap.files||{})))await db.collection('maestro_files').doc(fid(p)).delete()}
+
+  /* ---- úložiště: OneDrive (složka) a Google Drive ---- */
+  async function odAdapter(){
+    var h=await getH();
+    if(h&&h.queryPermission&&await h.queryPermission({mode:'readwrite'})!=='granted'){if(await h.requestPermission({mode:'readwrite'})!=='granted')h=null}
+    if(!h){if(!window.showDirectoryPicker)throw new Error('Tento prohlížeč neumí práci se složkou (použijte Chrome nebo Edge na počítači).');
+      h=await window.showDirectoryPicker({mode:'readwrite',id:'maestro-data'});await setH(h)}
+    return {name:h.name,save:function(n,t){return writeFile(h,'zalohy/'+n,t)},
+      list:async function(){var zd;try{zd=await h.getDirectoryHandle('zalohy')}catch(e){return[]}
+        var L=[];for await(var e of zd.entries())if(e[1].kind==='file'&&/\.json$/.test(e[0]))L.push({name:e[0],read:(function(fh){return async function(){return await(await fh.getFile()).text()}})(e[1])});return L},
+      prune:async function(prefix,keep){try{var zd=await h.getDirectoryHandle('zalohy'),ns=[];for await(var e of zd.entries())if(e[1].kind==='file'&&e[0].indexOf(prefix)===0)ns.push(e[0]);
+        ns.sort().reverse();for(var k=keep;k<ns.length;k++){try{await zd.removeEntry(ns[k])}catch(x){}}}catch(e){}},
+      mirror:async function(id,snap){   /* navíc běžné soubory ve složce data, jak je znají programy */
+        if(id==='obedy'){var cnt=Object.keys(snap.obedy).length;if(cnt){var oj=JSON.stringify({app:'obedy',ver:1,exported:snap.created,docs:snap.obedy});await writeFile(h,'obedy/obedy-zaloha-posledni.json',oj);await writeFile(h,'obedy/obedy-zaloha-'+new Date().toLocaleDateString('sv')+'.json',oj)}return}
+        var d=await cloudData();if(d)await writeFile(h,'maestro-data.json',JSON.stringify(d));
+        if(id==='jidelnicky'&&snap.historie)await writeFile(h,'historie.json',snap.historie);
+        for(var p in snap.files)await writeFile(h,p,snap.files[p].text)}}}
+  async function gdToken(){
+    if(gdTok)return gdTok;
+    await initCloud();
+    var pr=new firebase.auth.GoogleAuthProvider();pr.addScope('https://www.googleapis.com/auth/drive.file');pr.setCustomParameters({prompt:'select_account'});
+    var r=await firebase.auth().signInWithPopup(pr);user=r.user;gdTok=r.credential&&r.credential.accessToken;
+    if(!gdTok)throw new Error('Google nevrátil přístup k Drivu');
+    setTimeout(function(){gdTok=null},50*60*1000);return gdTok}
+  async function gd(path,opt){
+    opt=opt||{};var h=Object.assign({Authorization:'Bearer '+gdTok},opt.headers||{});
+    var r=await fetch('https://www.googleapis.com'+path,Object.assign({},opt,{headers:h}));
+    if(r.status===401){gdTok=null;gdFolder=null;throw new Error('přihlášení k Drivu vypršelo, klikněte znovu')}
+    if(!r.ok){var t='';try{t=(await r.text()).slice(0,300)}catch(e){}
+      if(r.status===403&&/accessNotConfigured|has not been used|disabled/i.test(t))throw new Error('Google Drive API není v projektu zapnuté');
+      throw new Error('Google Drive '+r.status+' '+t)}
+    return r}
+  async function gdFolderId(){
+    if(gdFolder)return gdFolder;
+    var q=encodeURIComponent("name='"+GD_FOLDER+"' and mimeType='application/vnd.google-apps.folder' and trashed=false");
+    var j=await(await gd('/drive/v3/files?q='+q+'&fields=files(id)&spaces=drive')).json();
+    if(j.files&&j.files.length)return gdFolder=j.files[0].id;
+    var c=await(await gd('/drive/v3/files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:GD_FOLDER,mimeType:'application/vnd.google-apps.folder'})})).json();
+    return gdFolder=c.id}
+  async function gdFiles(){var fid0=await gdFolderId(),q=encodeURIComponent("'"+fid0+"' in parents and trashed=false");
+    return(await(await gd('/drive/v3/files?q='+q+'&orderBy=name%20desc&pageSize=200&fields=files(id,name)')).json()).files||[]}
+  async function gdAdapter(){
+    await gdToken();
+    return {name:'Google Drive',
+      save:async function(n,t){var f=await gdFolderId(),bd='mnb'+Date.now();
+        var body='--'+bd+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify({name:n,parents:[f],mimeType:'application/json'})+'\r\n--'+bd+'\r\nContent-Type: application/json\r\n\r\n'+t+'\r\n--'+bd+'--';
+        await gd('/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+bd},body:body})},
+      list:async function(){return(await gdFiles()).map(function(f){return{name:f.name,read:async function(){return await(await gd('/drive/v3/files/'+f.id+'?alt=media')).text()}}})},
+      prune:async function(prefix,keep){var L=(await gdFiles()).filter(function(f){return f.name.indexOf(prefix)===0});for(var i=keep;i<L.length;i++){try{await gd('/drive/v3/files/'+L[i].id,{method:'DELETE'})}catch(e){}}}}}
+
+  /* ---- operace ---- */
+  async function doBackup(ad,ids,say,onPart){
+    var sv=stamp();
+    for(var i=0;i<ids.length;i++){
+      say('Zálohuji: '+label(ids[i])+'…');if(onPart)onPart(ids[i],'start');
+      try{
+        var snap=await readPart(ids[i]);
+        await ad.save(ids[i]+'-'+sv+'.json',JSON.stringify(snap));
+        await ad.prune(ids[i]+'-',KEEP);
+        if(ad.mirror)await ad.mirror(ids[i],snap);
+        if(onPart)onPart(ids[i],'done',new Date())
+      }catch(e){if(onPart)onPart(ids[i],'err',e);throw e}}}
+  async function backups(ad,id){
+    var L=await ad.list();
+    var main=L.filter(function(f){return f.name.indexOf(id+'-')===0}).sort(function(a,b){return a.name<b.name?1:-1}).slice(0,KEEP);
+    var pre=L.filter(function(f){return f.name.indexOf('pred-obnovou-'+id+'-')===0}).sort(function(a,b){return a.name<b.name?1:-1}).slice(0,KEEP_PRE);
+    return main.concat(pre)}
+  async function restorePart(ad,id,item,say){
+    var snap=JSON.parse(await item.read());
+    if(!snap||snap.maestro!=='part'||snap.part!==id)throw new Error('soubor není záloha části „'+label(id)+'“');
+    say('Ukládám kopii současného stavu ('+label(id)+')…');
+    var cur=await readPart(id);
+    await ad.save('pred-obnovou-'+id+'-'+stamp()+'.json',JSON.stringify(cur));await ad.prune('pred-obnovou-'+id+'-',KEEP_PRE);
+    say('Obnovuji: '+label(id)+'…');await applyPart(id,snap,cur)}
+
+  /* ---- vzhled jedné karty (OneDrive / Google Drive) ---- */
+  function build(root,cfg){
+    var h='<h2>'+cfg.title+'</h2><div class="mut">'+cfg.desc+'</div>'+
+      '<div class="row"><button data-a="bk-all">'+cfg.icon+' Zálohovat vše</button><button class="sec" data-a="rs-all">↩ Obnovit vše…</button></div>'+
+      '<table style="margin-top:10px">'+PARTS.map(function(p){return'<tr><td><b>'+p.label+'</b></td><td data-s="'+p.id+'" class="mut" style="text-align:left"></td><td><button data-a="bk-'+p.id+'">Zálohovat</button> <button class="sec" data-a="rs-'+p.id+'">Obnovit…</button></td></tr>'}).join('')+'</table>'+
+      '<div class="mut" data-r="st" style="margin-top:8px"></div><table data-r="list" style="display:none;margin-top:6px"></table>';
+    root.innerHTML=h;
+    var stEl=root.querySelector('[data-r=st]'),listEl=root.querySelector('[data-r=list]');
+    function say(t,c){stEl.textContent=t;stEl.className='mut '+(c||'')}
+    var LK='mbk2_'+cfg.key+'_';
+    function nice(iso){var d=new Date(iso),z=function(x){return String(x).padStart(2,'0')};return d.getDate()+'. '+(d.getMonth()+1)+'. '+d.getFullYear()+' '+z(d.getHours())+':'+z(d.getMinutes())}
+    function setS(id,t,c){var e=root.querySelector('[data-s="'+id+'"]');if(e){e.textContent=t;e.className=c||'mut'}}
+    function lastOf(id){try{return localStorage.getItem(LK+id)}catch(e){return null}}
+    function showLast(id){var l=lastOf(id);setS(id,l?'poslední záloha: '+nice(l):'zatím nezálohováno','mut')}
+    PARTS.forEach(function(p){showLast(p.id)});
+    function onPart(id,st,x){
+      if(st==='start')setS(id,'zálohuji…','mut');
+      else if(st==='done'){try{localStorage.setItem(LK+id,x.toISOString())}catch(e){}setS(id,'✔ Hotovo – poslední záloha: '+nice(x),'ok')}
+      else setS(id,'✘ nepovedlo se','bad')}
+    function lock(on){busy=on;root.querySelectorAll('button').forEach(function(b){b.disabled=on})}
+    function fail(e){if(e&&(e.code==='auth/popup-closed-by-user'||e.code==='auth/cancelled-popup-request'||e.name==='AbortError'))say('');else say('✘ '+((e&&(e.code||e.message))||e),'bad')}
+    function row(lbl,btnText,fn){var tr=document.createElement('tr'),a=document.createElement('td'),b=document.createElement('td'),bt=document.createElement('button');a.textContent=lbl;bt.textContent=btnText;bt.className='sec';bt.onclick=fn;b.appendChild(bt);tr.appendChild(a);tr.appendChild(b);listEl.appendChild(tr)}
+    async function start(){if(!cfg.ownLogin)await ensureUser();return await cfg.adapter()}
+    async function runBackup(ids){
+      if(busy)return;lock(true);listEl.style.display='none';
+      try{say('Přihlášení…');var ad=await start();await doBackup(ad,ids,say,onPart);
+        say('✔ Hotovo v '+new Date().toLocaleTimeString('cs-CZ',{hour:'2-digit',minute:'2-digit'})+' – zálohováno: '+ids.map(label).join(', ')+' ('+ad.name+').','ok');
+        if(window.__refreshStatus)window.__refreshStatus()}
+      catch(e){fail(e)}finally{lock(false)}}
+    async function showPart(id){
+      if(busy)return;lock(true);listEl.innerHTML='';
+      try{say('Hledám zálohy…');var ad=await start(),L=await backups(ad,id);
+        if(!L.length){say('Žádné zálohy části „'+label(id)+'“ nenalezeny.','warn');return}
+        L.forEach(function(it){row(pretty(it.name)+(it.name.indexOf('pred-obnovou-')===0?'  (před obnovou)':''),'Obnovit',async function(){
+          if(busy)return;
+          if(!confirm('Obnovit část „'+label(id)+'“ ze zálohy '+pretty(it.name)+'?'+(id==='obedy'?'\n\nPOZOR: přepíšou se současná data OBĚDŮ (živá data pro řidiče)!':'')+'\n\nPředtím se uloží kopie současného stavu, takže jde vrátit zpět.'))return;
+          lock(true);try{await restorePart(ad,id,it,say);say('✔ Obnoveno: '+label(id)+' ze zálohy '+pretty(it.name)+'. Otevřete program znovu, ať se načte obnovený stav.','ok');listEl.style.display='none'}catch(e){fail(e)}finally{lock(false)}})});
+        listEl.style.display='';say('Vyberte zálohu části „'+label(id)+'“ ('+L.length+').','ok')}
+      catch(e){fail(e)}finally{lock(false)}}
+    async function showAll(){
+      if(busy)return;lock(true);listEl.innerHTML='';
+      try{say('Hledám zálohy…');var ad=await start(),L=await ad.list(),st={};
+        L.forEach(function(f){var m=f.name.match(/^(jidelnicky|denni-menu|obedy)-(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)\.json$/);if(m){(st[m[2]]=st[m[2]]||{})[m[1]]=f}});
+        var ks=Object.keys(st).sort().reverse().slice(0,KEEP);
+        if(!ks.length){say('Žádné zálohy nenalezeny.','warn');return}
+        ks.forEach(function(k){var parts=Object.keys(st[k]).map(label).join(', ');row(pretty(k)+' – '+parts,'Obnovit vše',async function(){
+          if(busy)return;
+          var withOb=!!st[k].obedy&&confirm('Obnovit i OBĚDY?\n\nPOZOR: přepíšou se současná data obědů (živá data pro řidiče). OK = obnovit i obědy, Zrušit = jen jídelníčky a denní menu.');
+          var ids=['jidelnicky','denni-menu'].filter(function(i){return st[k][i]});if(withOb)ids.push('obedy');
+          if(!ids.length||!confirm('Obnovit ze zálohy '+pretty(k)+': '+ids.map(label).join(', ')+'?\n\nPředtím se uloží kopie současného stavu, takže jde vrátit zpět.'))return;
+          lock(true);try{for(var i=0;i<ids.length;i++)await restorePart(ad,ids[i],st[k][ids[i]],say);say('✔ Obnoveno: '+ids.map(label).join(', ')+' ze zálohy '+pretty(k)+'. Otevřete program znovu.','ok');listEl.style.display='none'}catch(e){fail(e)}finally{lock(false)}})});
+        listEl.style.display='';say('Vyberte zálohu k obnovení ('+ks.length+').','ok')}
+      catch(e){fail(e)}finally{lock(false)}}
+    root.onclick=function(ev){var b=ev.target.closest('button[data-a]');if(!b)return;var a=b.getAttribute('data-a');
+      if(a==='bk-all')runBackup(PARTS.map(function(p){return p.id}));
+      else if(a==='rs-all')showAll();
+      else if(a.indexOf('bk-')===0)runBackup([a.slice(3)]);
+      else if(a.indexOf('rs-')===0)showPart(a.slice(3))}
+  }
+  build($('odCard'),{key:'od',title:'💾 OneDrive (složka data na počítači)',icon:'💾',adapter:odAdapter,
+    desc:'Záloha se uloží do složky <b>data\\zalohy</b> (každá část zvlášť, vždy posledních 10) a navíc se aktualizují běžné soubory ve složce <b>data</b>. Složka je na OneDrivu, takže se zálohuje i tam. Při prvním použití vyberte složku <b>data</b>.'});
+  build($('gdCard'),{key:'gd',title:'☁️ Google Drive',icon:'☁️',adapter:gdAdapter,ownLogin:true,
+    desc:'Záloha se nahraje do složky <b>'+GD_FOLDER+'</b> na vašem Google Drivu (každá část zvlášť, vždy posledních 10). Funguje i na telefonu. Při prvním použití se Google zeptá, jestli smí aplikace ukládat své vlastní soubory na Drive.'});
+  if(/^https?:$/.test(location.protocol))initCloud().catch(function(){});   /* předpříprava, aby okno přihlášení nebylo blokované */
 })();
 </script>
 </body>

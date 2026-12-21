@@ -25,7 +25,7 @@ main{max-width:none;margin:0 auto;padding:14px 20px 60px}
 #dmSug{position:fixed;z-index:50;background:#fff;border:1px solid #bbb;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.2);max-height:320px;overflow:auto;display:none;min-width:320px}
 #dmSug div{padding:6px 10px;cursor:pointer;border-top:1px solid #eee;font-size:14px}#dmSug div:first-child{border-top:0}#dmSug div.on,#dmSug div:hover{background:#e6e6e6}#dmSug small{float:right;margin-left:14px;color:#888;font-size:11px}
 #printArea{display:none}
-#view4 .dm-bar{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.dmr{display:flex;gap:6px;margin:4px 0;align-items:center}.dmr b{width:70px;flex:none}.dmr input{padding:6px;font-size:15px;min-width:0}.dmr .n{flex:1}.dmr .g{width:60px}.dmr .p{width:64px}
+#view4 .dm-bar{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.dmr{display:flex;gap:6px;margin:4px 0;align-items:center}.dmr b{width:70px;flex:none}.dmr input{padding:6px;font-size:15px;min-width:0}.dmr .n{flex:1}.dmr .g{width:60px}.dmr .p{width:64px}.dmr .dmx{flex:none;width:30px;height:30px;padding:0;border:1px solid #ccc;border-radius:6px;background:#fff;color:#c62828;font-size:20px;line-height:1;cursor:pointer}.dmr .dmx:hover{background:#fdecea;border-color:#c62828}
 .dmgrid{display:grid;grid-template-columns:minmax(420px,1fr) minmax(420px,1fr);gap:12px;align-items:start}@media(max-width:1000px){.dmgrid{grid-template-columns:1fr}}
 #dmDes button,#pvA,#pvB{background:#e9e4e0;color:#444}#dmDes button.on,#pvA.on,#pvB.on{background:var(--acc);color:#fff}
 #dmPv{width:100%;overflow:hidden;background:#d9d9d9;position:relative}#dmPvIn{transform-origin:0 0;position:absolute;left:0;top:0}
@@ -75,10 +75,11 @@ main{max-width:none;margin:0 auto;padding:14px 20px 60px}
   <div class="dm-bar"><button id="dmPrev">◀</button><input type="date" id="dmDate"><button id="dmNext">▶</button><button id="dmReload">↺ Načíst z jídelníčku</button><button id="dmSave" title="Uloží denní menu tohoto dne do složky data\denni-menu (Ctrl+S)" style="margin-left:auto">💾 Uložit denní menu</button></div>
   <div id="dmForm"></div>
   <div class="dm-bar" style="margin-top:12px"><b style="align-self:center">Vzhled:</b><span id="dmDes"></span></div>
-    <div class="dm-bar"><button class="pri" id="dmCopy">📋 Zkopírovat text (Meníčka.cz)</button></div><div id="dmMsg" class="mu"></div></div>
+    <div class="dm-bar"><button class="pri" id="dmCopy">📋 Zkopírovat text (Meníčka.cz)</button> <button id="dmMnk" title="Vyrobí XML feed a nahraje ho na web, odkud si ho Meníčka.cz stahují">📤 Poslat na Meníčka.cz</button></div><div id="dmMsg" class="mu"></div></div>
   <div class="card"><div class="dm-bar" style="margin:0 0 8px"><b style="align-self:center">Náhled:</b><button id="pvA" class="on">Plakát na dveře</button><button id="pvB">Lístky na stoly</button><span style="flex:1"></span><button class="pri" id="dmPrint">🖨️ Tisk</button></div><div id="dmPv"><div id="dmPvIn"></div></div></div></div>
 </div></main>
 <div id="printArea"></div>
+<script src="../spolecne/menicka.js"></script>
 <script src="../spolecne/boot.js" data-libs="../spolecne/kod.js"></script>
 <script type="text/x-maestro">
 /* ================= Denní menu ================= */
@@ -91,8 +92,9 @@ function dmLoad(force){const s=dmDate.value;if(!s)return;const st=DM[s];
   while(dmRows.length<5)dmRows.push({n:'',g:'',p:''})}
  dmRender()}
 function dmRender(){const f=document.getElementById('dmForm');
- f.innerHTML=`<div class="dmr"><b>Polévka</b><input class="n" id="dmS" value="${esc(dmSoup)}"></div>`+dmRows.map((r,i)=>`<div class="dmr"><b>${'ABCDEFGH'[i]}</b><input class="g" data-i="${i}" data-k="g" placeholder="g" value="${esc(String(r.g))}"><input class="n" data-i="${i}" data-k="n" placeholder="název jídla" value="${esc(r.n)}"><input class="p" data-i="${i}" data-k="p" placeholder="Kč" value="${esc(String(r.p))}"></div>`).join('')+`<button id="dmAdd">+ přidat řádek</button>`;dmPrev();
+ f.innerHTML=`<div class="dmr"><b>Polévka</b><input class="n" id="dmS" value="${esc(dmSoup)}"></div>`+dmRows.map((r,i)=>`<div class="dmr"><b>${'ABCDEFGH'[i]}</b><input class="g" data-i="${i}" data-k="g" placeholder="g" value="${esc(String(r.g))}"><input class="n" data-i="${i}" data-k="n" placeholder="název jídla" value="${esc(r.n)}"><input class="p" data-i="${i}" data-k="p" placeholder="Kč" value="${esc(String(r.p))}"><button type="button" class="dmx" data-del="${i}" title="Smazat celý řádek">×</button></div>`).join('')+`<button id="dmAdd">+ přidat řádek</button>`;dmPrev();
  f.oninput=e=>{const t=e.target;if(t.id==='dmS')dmSoup=t.value;else if(t.dataset.i!=null)dmRows[+t.dataset.i][t.dataset.k]=t.value;DM[dmDate.value]={soup:dmSoup,rows:dmRows};localStorage.setItem(DMK,JSON.stringify(DM));dmPrev()};
+ f.onclick=e=>{const b=e.target.closest('.dmx');if(!b)return;dmRows.splice(+b.dataset.del,1);DM[dmDate.value]={soup:dmSoup,rows:dmRows};localStorage.setItem(DMK,JSON.stringify(DM));dmRender()};
  document.getElementById('dmAdd').onclick=()=>{dmRows.push({n:'',g:'',p:''});dmRender()}}
 function dmLines(){const rows=dmRows.filter(r=>r.n.trim());return rows.map((r,i)=>({k:'ABCDEFGH'[i],no:'('+(i+1)+')',g:String(r.g).trim(),n:r.n.trim(),p:String(r.p).trim()}))}
 function dmTitle(){const d=pd(dmDate.value);return DN[d.getDay()]+' '+d.getDate()+'.'+(d.getMonth()+1)+'.'+d.getFullYear()}
@@ -129,8 +131,13 @@ async function dmSaveFile(){const b=document.getElementById('dmSave'),d=window.M
  try{const ym=date.slice(0,7),dir=await(await d.getDirectoryHandle('denni-menu',{create:true})).getDirectoryHandle(ym,{create:true});
   const fh=await dir.getFileHandle(date+'.json',{create:true}),w=await fh.createWritable();
   await w.write(JSON.stringify({datum:date,polevka:dmSoup,jidla:dmRows.filter(r=>r&&(r.n||r.p)),ulozeno:new Date().toISOString()},null,1));await w.close();
-  DM[date]={soup:dmSoup,rows:dmRows};localStorage.setItem(DMK,JSON.stringify(DM));
-  flash('✔ Uloženo: data\\denni-menu\\'+ym+'\\'+date+'.json')}catch(e){flash('⚠ Nepodařilo se uložit: '+e.message,true)}}
+  DM[date]={soup:dmSoup,rows:dmRows};localStorage.setItem(DMK,JSON.stringify(DM));if(window.MAESTRO_SYNC)window.MAESTRO_SYNC();
+  flash('✔ Uloženo: data\\denni-menu\\'+ym+'\\'+date+'.json');if(window.MENICKA&&MENICKA.getToken())dmMnk(true)}catch(e){flash('⚠ Nepodařilo se uložit: '+e.message,true)}}
+async function dmMnk(auto){const m=document.getElementById('dmMsg');if(!window.MENICKA){return}
+ if(!MENICKA.getToken()){m.textContent='Meníčka.cz: nejdřív v Nastavení zadejte přístupový token.';return}
+ m.textContent='Meníčka.cz: odesílám…';
+ try{const r=await MENICKA.publish();m.textContent=r.same?'Meníčka.cz: feed je aktuální (beze změny).':'✔ Meníčka.cz: feed nahrán ('+r.days+' dní, '+r.items+' položek). Na webu bude za cca minutu.'}catch(e){m.textContent='⚠ Meníčka.cz: '+(e.message||e)}}
+document.getElementById('dmMnk').onclick=()=>dmMnk(false);
 document.getElementById('dmSave').onclick=dmSaveFile;
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();dmSaveFile()}});
 document.getElementById('dmPrev').onclick=()=>{dmDate.value=addD(dmDate.value,-1);dmLoad(false)};document.getElementById('dmNext').onclick=()=>{dmDate.value=addD(dmDate.value,1);dmLoad(false)};

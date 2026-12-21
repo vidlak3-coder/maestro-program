@@ -29,12 +29,132 @@
   async function flush() {
     if (!DIR) return;
     try {
-      var body = JSON.stringify({ maestro: 'data', saved: new Date().toISOString(), keys: snapshot() });
+      var obj = { maestro: 'data', saved: new Date().toISOString(), keys: snapshot() };
+      var body = JSON.stringify(obj);
       var fh = await DIR.getFileHandle(DATAFILE, { create: true });
       var w = await fh.createWritable(); await w.write(body); await w.close();
       lastSaved = new Date().toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
       setBadge('uloženo ' + lastSaved);
+      dailyCopy(body);
+      cloudPut(obj);
     } catch (e) { setBadge('⚠ nepodařilo se uložit: ' + e.message, true); }
+  }
+
+  /* ---------- denní kopie s datem (složka zalohy, posledních 30 dní) ---------- */
+  async function writeFile(path, text) {
+    var parts = path.split('/'), h = DIR;
+    for (var i = 0; i < parts.length - 1; i++) h = await h.getDirectoryHandle(parts[i], { create: true });
+    var fh = await h.getFileHandle(parts[parts.length - 1], { create: true });
+    var w = await fh.createWritable(); await w.write(text); await w.close();
+  }
+  async function dailyCopy(body) {
+    try {
+      if (!DIR || VIRTUAL) return;
+      var day = new Date().toLocaleDateString('sv');
+      if (localStorage.getItem('mbk_day') === day) return;
+      await writeFile('zalohy/maestro-data-' + day + '.json', body);
+      localStorage.setItem('mbk_day', day);
+      var zd = await DIR.getDirectoryHandle('zalohy'), names = [];
+      for await (var e of zd.entries()) if (e[1].kind === 'file' && /^maestro-data-\d{4}-\d\d-\d\d\.json$/.test(e[0])) names.push(e[0]);
+      names.sort().reverse();
+      for (var j = 30; j < names.length; j++) { try { await zd.removeEntry(names[j]); } catch (x) { } }
+    } catch (e) { console.error('denní kopie', e); }
+  }
+
+  /* ---------- cloud: synchronizace přes Google účet (Firebase, kolekce "maestro") ----------
+     Funguje jen při otevření přes http(s) (localhost nebo web). Z disku (file) se program chová jako dřív. */
+  var CFG_URL = ((document.currentScript && document.currentScript.src) || '').replace(/spolecne\/boot\.js.*$/, 'obedy/config.js');
+  var FB_VER = '10.12.2', COL = 'maestro', CLOUD = null, CUSER = null, cloudErr = '', cloudOk = '';
+  function loadExt(src) { return new Promise(function (ok, ko) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { ko(new Error('nelze načíst ' + src)); }; document.head.appendChild(s); }); }
+  async function cloudInit() {
+    if (!/^https?:$/.test(location.protocol)) { cloudErr = 'otevřete přes localhost nebo web'; return false; }
+    try {
+      var base = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/firebase-';
+      await loadExt(base + 'app-compat.js'); await loadExt(base + 'auth-compat.js'); await loadExt(base + 'firestore-compat.js');
+      await loadExt(CFG_URL);
+      if (!window.FIREBASE_CONFIG) throw new Error('chybí nastavení Firebase');
+      if (!firebase.apps.length) firebase.initializeApp(window.FIREBASE_CONFIG);
+      CUSER = await new Promise(function (ok) { var t = setTimeout(function () { ok(null); }, 4000); firebase.auth().onAuthStateChanged(function (u) { clearTimeout(t); ok(u); }); });
+      CLOUD = firebase.firestore();
+      return true;
+    } catch (e) { cloudErr = (e && e.message) || String(e); return false; }
+  }
+  async function cloudLogin() {
+    try {
+      var p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
+      await firebase.auth().signInWithPopup(p); location.reload();
+    } catch (e) {
+      if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) { firebase.auth().signInWithRedirect(p); return; }
+      if (!e || e.code !== 'auth/popup-closed-by-user') alert('Přihlášení se nepovedlo: ' + ((e && (e.code || e.message)) || e));
+    }
+  }
+  async function cloudGet() {
+    if (!CLOUD || !CUSER) return null;
+    try { var s = await CLOUD.collection(COL).doc('data').get(); if (!s.exists || !s.data().json) return null; return JSON.parse(s.data().json); }
+    catch (e) { cloudErr = e.code === 'permission-denied' ? 'účet nemá přístup (pravidla Firestore)' : (e.code || e.message); return null; }
+  }
+  async function cloudPut(obj) {
+    if (!CLOUD || !CUSER || VIRTUAL) return;
+    try {
+      var json = JSON.stringify(obj);
+      if (json.length > 900000) { cloudErr = 'data jsou příliš velká pro jeden záznam'; setBadge(''); return; }
+      await CLOUD.collection(COL).doc('data').set({ saved: obj.saved, json: json });
+      cloudOk = new Date().toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' }); cloudErr = ''; setBadge(lastSaved ? 'uloženo ' + lastSaved : 'načteno');
+    } catch (e) { cloudErr = e.code === 'permission-denied' ? 'účet nemá přístup (pravidla Firestore)' : (e.code || e.message); setBadge(lastSaved ? 'uloženo ' + lastSaved : 'načteno'); }
+  }
+  /* historie (asi 800 kB) se do cloudu nahrává po částech, jen když se změnila */
+  async function cloudHist(hist) {
+    if (!CLOUD || !CUSER || VIRTUAL) return;
+    try {
+      var txt = JSON.stringify(hist), m = await CLOUD.collection(COL).doc('historie').get();
+      if (m.exists && m.data().len === txt.length) return;
+      var SZ = 200000, n = Math.ceil(txt.length / SZ);
+      for (var i = 0; i < n; i++) await CLOUD.collection(COL).doc('historie_' + i).set({ i: i, part: txt.slice(i * SZ, (i + 1) * SZ) });
+      await CLOUD.collection(COL).doc('historie').set({ len: txt.length, n: n, saved: new Date().toISOString() });
+    } catch (e) { cloudErr = e.code === 'permission-denied' ? 'účet nemá přístup (pravidla Firestore)' : (e.code || e.message); }
+  }
+  /* soubory ve složce data (jidelnicky\RRRR-MM\*.json a denni-menu\RRRR-MM\*.json) <-> cloud, kolekce "maestro_files".
+     Nahraje se, co v cloudu chybí nebo je novější; stáhne se, co chybí ve složce. Mazání se přenáší voláním MAESTRO_DELETE. */
+  var FILES_COL = 'maestro_files', FILE_ROOTS = ['jidelnicky', 'denni-menu'], syncing = false, syncTimer = null;
+  function fileId(p) { return p.replace(/[^A-Za-z0-9_.-]/g, function (c) { return '~' + c.charCodeAt(0).toString(16) + '~'; }); }
+  async function listLocal(dir, prefix, out) {
+    for await (var e of dir.entries()) {
+      var p = prefix + e[0];
+      if (e[1].kind === 'directory') await listLocal(e[1], p + '/', out);
+      else if (/\.(json|txt)$/i.test(e[0])) out.push({ path: p, handle: e[1] });
+    }
+  }
+  async function syncFiles() {
+    if (!CLOUD || !CUSER || !DIR || VIRTUAL || syncing) return;
+    syncing = true;
+    try {
+      var cl = {}, snap = await CLOUD.collection(FILES_COL).get();
+      snap.forEach(function (d) { var v = d.data(); if (v && v.path) cl[v.path] = v; });
+      var loc = [];
+      for (var r = 0; r < FILE_ROOTS.length; r++) { try { await listLocal(await DIR.getDirectoryHandle(FILE_ROOTS[r]), FILE_ROOTS[r] + '/', loc); } catch (e) { } }
+      var seen = {}, up = 0, down = 0;
+      for (var i = 0; i < loc.length; i++) {
+        var f = await loc[i].handle.getFile(), text = await f.text(), c = cl[loc[i].path];
+        seen[loc[i].path] = 1;
+        if (text.length > 900000) continue;
+        if (!c || (c.text !== text && f.lastModified > c.mtime)) {
+          await CLOUD.collection(FILES_COL).doc(fileId(loc[i].path)).set({ path: loc[i].path, mtime: f.lastModified, text: text }); up++;
+        } else if (c.text !== text && c.mtime > f.lastModified) {
+          await writeFile(loc[i].path, c.text); down++;
+        }
+      }
+      for (var p in cl) if (!seen[p] && FILE_ROOTS.indexOf(p.split('/')[0]) >= 0) { await writeFile(p, cl[p].text); down++; }
+      cloudErr = ''; cloudOk = new Date().toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
+      if (up || down) console.log('Synchronizace souborů: nahráno ' + up + ', staženo ' + down);
+    } catch (e) { cloudErr = e.code === 'permission-denied' ? 'účet nemá přístup (pravidla Firestore)' : (e.code || e.message); }
+    syncing = false; setBadge(lastSaved ? 'uloženo ' + lastSaved : 'načteno');
+  }
+  window.MAESTRO_SYNC = function () { clearTimeout(syncTimer); syncTimer = setTimeout(syncFiles, 1500); };
+  window.MAESTRO_DELETE = function (relPath) { try { if (CLOUD && CUSER) CLOUD.collection(FILES_COL).doc(fileId(relPath)).delete().catch(function () { }); } catch (e) { } };
+  function cloudStatus() {
+    if (CUSER) return cloudErr ? '☁ ' + cloudErr : '☁ ' + (CUSER.email || 'přihlášen') + (cloudOk ? ' · ' + cloudOk : '');
+    if (CLOUD) return '☁ nepřihlášen – klikněte sem';
+    return cloudErr ? '☁ vypnuto (' + cloudErr + ')' : '';
   }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden' && timer) { clearTimeout(timer); timer = null; flush(); } });
 
@@ -50,7 +170,10 @@
       document.body.appendChild(badge);
     }
     badge.style.color = bad ? '#b00020' : '#333';
-    badge.textContent = '📁 ' + (DIR ? DIR.name : '') + ' · ' + t;
+    var cs = (typeof cloudStatus === 'function') ? cloudStatus() : '';
+    badge.textContent = '📁 ' + (DIR ? DIR.name : '') + ' · ' + t + (cs ? '  |  ' + cs : '');
+    badge.style.cursor = (CLOUD && !CUSER) ? 'pointer' : 'default';
+    badge.onclick = function () { if (CLOUD && !CUSER) cloudLogin(); };
   }
 
   /* ---------- zapamatování složky (IndexedDB) ---------- */
@@ -129,8 +252,129 @@
     return new Promise(function (ok, ko) { var s = document.createElement('script'); s.src = src + (src.indexOf('?') < 0 ? '?v=' + Date.now() : ''); s.onload = ok; s.onerror = function () { ko(new Error('Nepodařilo se načíst ' + src)); }; document.head.appendChild(s); });
   }
 
-  async function start() {
+  /* ---------- cloudový režim: „virtuální složka“ nad Firebase ----------
+     Programy dál pracují s DIR jako se složkou (getDirectoryHandle, getFileHandle, entries, createWritable, removeEntry),
+     ale soubory jsou v cloudu: maestro-data.json -> maestro/data, historie.json -> maestro/historie_N, ostatní -> maestro_files. */
+  var VIRTUAL = false;
+  function makeCloudDir() {
+    var files = {};
+    function nf() { var e = new Error('Soubor nebo složka neexistuje'); e.name = 'NotFoundError'; return e; }
+    async function load() {
+      files = {};
+      var s = await CLOUD.collection(FILES_COL).get();
+      s.forEach(function (d) { var v = d.data(); if (v && v.path && typeof v.text === 'string') files[v.path] = { text: v.text, mtime: v.mtime || 0 }; });
+      var dd = await CLOUD.collection(COL).doc('data').get();
+      if (dd.exists && dd.data().json) files[DATAFILE] = { text: dd.data().json, mtime: Date.parse(dd.data().saved) || Date.now() };
+      var hm = await CLOUD.collection(COL).doc('historie').get();
+      if (hm.exists && hm.data().n) {
+        var parts = [];
+        for (var i = 0; i < hm.data().n; i++) { var p = await CLOUD.collection(COL).doc('historie_' + i).get(); parts.push(p.exists ? p.data().part : ''); }
+        var txt = parts.join('');
+        if (txt.length === hm.data().len) files[HISTFILE] = { text: txt, mtime: Date.parse(hm.data().saved) || 0 };
+      }
+    }
+    async function persist(path, text) {
+      if (path === DATAFILE) {
+        var sv = ''; try { sv = JSON.parse(text).saved || ''; } catch (e) { }
+        if (text.length > 900000) throw new Error('data jsou příliš velká pro jeden záznam');
+        await CLOUD.collection(COL).doc('data').set({ saved: sv || new Date().toISOString(), json: text });
+      } else if (path === HISTFILE) {
+        var SZ = 200000, n = Math.ceil(text.length / SZ);
+        for (var i = 0; i < n; i++) await CLOUD.collection(COL).doc('historie_' + i).set({ i: i, part: text.slice(i * SZ, (i + 1) * SZ) });
+        await CLOUD.collection(COL).doc('historie').set({ len: text.length, n: n, saved: new Date().toISOString() });
+      } else {
+        if (text.length > 900000) throw new Error('soubor je příliš velký');
+        await CLOUD.collection(FILES_COL).doc(fileId(path)).set({ path: path, mtime: Date.now(), text: text });
+      }
+    }
+    function fileHandle(path) {
+      var nm = path.split('/').pop();
+      return {
+        kind: 'file', name: nm,
+        getFile: async function () { var f = files[path]; if (!f) throw nf(); return { name: nm, lastModified: f.mtime, size: f.text.length, text: async function () { return f.text; } }; },
+        createWritable: async function () {
+          var buf = '';
+          return {
+            write: async function (x) { buf += (typeof x === 'string') ? x : (x && x.text ? await x.text() : String(x)); },
+            close: async function () { await persist(path, buf); files[path] = { text: buf, mtime: Date.now() }; }
+          };
+        }
+      };
+    }
+    function dirHandle(prefix) {
+      var nm = prefix ? prefix.replace(/\/$/, '').split('/').pop() : '☁ cloud';
+      return {
+        kind: 'directory', name: nm,
+        queryPermission: async function () { return 'granted'; }, requestPermission: async function () { return 'granted'; },
+        getDirectoryHandle: async function (n, o) {
+          var pre = prefix + n + '/', has = Object.keys(files).some(function (k) { return k.indexOf(pre) === 0; });
+          if (!has && !(o && o.create)) throw nf();
+          return dirHandle(pre);
+        },
+        getFileHandle: async function (n, o) {
+          var p = prefix + n;
+          if (!files[p] && !(o && o.create)) throw nf();
+          return fileHandle(p);
+        },
+        removeEntry: async function (n) {
+          var p = prefix + n;
+          if (!files[p]) throw nf();
+          delete files[p];
+          if (p !== DATAFILE && p !== HISTFILE) await CLOUD.collection(FILES_COL).doc(fileId(p)).delete();
+        },
+        entries: async function* () {
+          var seen = {};
+          for (var k in files) {
+            if (k.indexOf(prefix) !== 0) continue;
+            var rest = k.slice(prefix.length), i = rest.indexOf('/');
+            if (i < 0) yield [rest, fileHandle(k)];
+            else { var dn = rest.slice(0, i); if (!seen[dn]) { seen[dn] = 1; yield [dn, dirHandle(prefix + dn + '/')]; } }
+          }
+        }
+      };
+    }
+    var root = dirHandle('');
+    root.load = load;
+    root.has = function (p) { return !!files[p]; };
+    return root;
+  }
+  /* první spuštění cloudového režimu: v cloudu ještě nic není -> jednorázově nahrát složku data z počítače */
+  async function firstImport() {
+    if (!window.showDirectoryPicker) throw new Error('V cloudu zatím nejsou žádná data. Nejdřív je nahrajte z počítače (Chrome nebo Edge) – otevřete program na počítači a vyberte složku data.');
+    var h;
     for (;;) {
+      await ask('Nahrát data do cloudu', 'V cloudu zatím nejsou jídelníčky. Vyberte svou složku <b>data</b> (ta, kde je historie.json). Nahraje se jednou, potom už složku nebudete potřebovat.', [['📁 Vybrat složku', 'go', 0, 'mae-pick']]);
+      try { h = await window.showDirectoryPicker({ mode: 'read', id: 'maestro-data' }); } catch (e) { continue; }
+      try { await h.getFileHandle(HISTFILE); break; } catch (e) { await ask('V této složce chybí ' + HISTFILE, 'Vyberte složku s daty (ta, kde je historie.json).', [['Vybrat jinou složku', 'o', 0, 'mae-pick']]); }
+    }
+    overlay('<h2 style="margin:0 0 8px">🍽 Maestro</h2><b>Nahrávám data do cloudu…</b><p style="color:#555" id="mae-prog">Historie</p>');
+    var prog = function (t) { var e = document.getElementById('mae-prog'); if (e) e.textContent = t; };
+    async function rd(dir, name) { try { return await (await (await dir.getFileHandle(name)).getFile()).text(); } catch (e) { return null; } }
+    var t1 = await rd(h, HISTFILE); await writeFile(HISTFILE, t1);
+    var t2 = await rd(h, DATAFILE); if (t2) await writeFile(DATAFILE, t2);
+    var loc = [];
+    for (var r = 0; r < FILE_ROOTS.length; r++) { try { await listLocal(await h.getDirectoryHandle(FILE_ROOTS[r]), FILE_ROOTS[r] + '/', loc); } catch (e) { } }
+    for (var i = 0; i < loc.length; i++) { prog('Soubory ' + (i + 1) + ' / ' + loc.length); await writeFile(loc[i].path, await (await loc[i].handle.getFile()).text()); }
+  }
+
+  async function start() {
+    /* cloud: přihlášení Google účtem. Z disku (file) nebo bez přihlášení se program chová jako dřív (složka s daty). */
+    await cloudInit();
+    var useCloud = false;
+    if (CLOUD && !CUSER) {
+      var ch = await ask('Přihlášení', 'Přihlaste se svým Google účtem – jídelníčky a denní menu pak budou v cloudu a půjdou otevřít odkudkoli (i z telefonu).',
+        [['Přihlásit přes Google', 'login', 0, 'mae-login'], ['Pracovat jen se složkou na počítači', 'folder', 1, 'mae-folder']]);
+      if (ch === 'login') { await cloudLogin(); await new Promise(function () { }); }
+    } else if (CLOUD && CUSER) useCloud = true;
+
+    if (useCloud) {
+      DIR = makeCloudDir(); VIRTUAL = true;
+      await DIR.load();
+      var hist0 = await readJSON(HISTFILE);
+      if (!Array.isArray(hist0)) { await firstImport(); await DIR.load(); hist0 = await readJSON(HISTFILE); }
+      if (!Array.isArray(hist0)) throw new Error('Nepodařilo se načíst historii z cloudu.');
+      window.__HIST = hist0;
+    } else for (;;) {
       DIR = await chooseDir();
       var hist = await readJSON(HISTFILE);
       if (!Array.isArray(hist)) {
@@ -141,20 +385,33 @@
       window.__HIST = hist;
       break;
     }
-    /* uložená data (jídelníčky, oblíbená, nastavení): složka je zdroj pravdy */
+    /* uložená data (jídelníčky, oblíbená, nastavení): složka (nebo cloud) je zdroj pravdy */
     var d = await readJSON(DATAFILE);
+    /* složkový režim s cloudem navíc: novější verze vyhrává; starý stav ze složky se předtím uloží do zalohy */
+    var fromCloud = false;
+    if (CUSER && !VIRTUAL) {
+      var c = await cloudGet();
+      if (c && c.keys && (!d || !d.saved || String(c.saved) > String(d.saved))) {
+        if (d) { try { await writeFile('zalohy/maestro-data-pred-synchronizaci-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json', JSON.stringify(d)); } catch (e) { } }
+        d = c; fromCloud = true;
+      }
+    }
     if (d && d.keys) {
       var del = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (mine(k) && !(k in d.keys)) del.push(k); }
       del.forEach(function (k) { _rem.call(localStorage, k); });
       Object.keys(d.keys).forEach(function (k) { if (mine(k)) _set.call(localStorage, k, d.keys[k]); });
     }
+    await syncFiles();
     loading = false;
     for (var n = 0; n < LIBS.length; n++) await loadScript(LIBS[n]);
     var ov = document.getElementById('mae-ov'); if (ov) ov.remove();
     var list = document.querySelectorAll('script[type="text/x-maestro"]');
     for (var m = 0; m < list.length; m++) { var s = document.createElement('script'); s.textContent = list[m].textContent; document.head.appendChild(s); }
-    setBadge(d ? 'načteno' : 'nová složka');
-    if (!d) flush();
+    setBadge(d ? 'načteno' : (VIRTUAL ? 'nový cloud' : 'nová složka'));
+    if (!d || fromCloud) flush();
+    else if (CUSER && d.saved) { cloudPut(d); }
+    cloudHist(window.__HIST);
+    if (d) dailyCopy(JSON.stringify(d));
   }
 
   function go() { start().catch(function (e) { overlay('<b>Chyba při spuštění</b><p style="color:#b00020">' + (e && e.message || e) + '</p>'); console.error(e); }); }
