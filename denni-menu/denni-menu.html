@@ -92,11 +92,11 @@ function dmLoad(force){const s=dmDate.value;if(!s)return;const st=DM[s];
   while(dmRows.length<5)dmRows.push({n:'',g:'',p:''})}
  dmRender()}
 function dmRender(){const f=document.getElementById('dmForm');
- f.innerHTML=`<div class="dmr"><b>Polévka</b><input class="n" id="dmS" value="${esc(dmSoup)}"></div>`+dmRows.map((r,i)=>`<div class="dmr"><b>${'ABCDEFGH'[i]}</b><input class="g" data-i="${i}" data-k="g" placeholder="g" value="${esc(String(r.g))}"><input class="n" data-i="${i}" data-k="n" placeholder="název jídla" value="${esc(r.n)}"><input class="p" data-i="${i}" data-k="p" placeholder="Kč" value="${esc(String(r.p))}"><button type="button" class="dmx" data-del="${i}" title="Smazat celý řádek">×</button></div>`).join('')+`<button id="dmAdd">+ přidat řádek</button>`;dmPrev();
+ f.innerHTML=`<div class="dmr"><b>Polévka</b><input class="n" id="dmS" value="${esc(dmSoup)}"></div>`+dmRows.map((r,i)=>`<div class="dmr"><b>${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i]||i+1}</b><input class="g" data-i="${i}" data-k="g" placeholder="g" value="${esc(String(r.g))}"><input class="n" data-i="${i}" data-k="n" placeholder="název jídla" value="${esc(r.n)}"><input class="p" data-i="${i}" data-k="p" placeholder="Kč" value="${esc(String(r.p))}"><button type="button" class="dmx" data-del="${i}" title="Smazat celý řádek">×</button></div>`).join('')+`<button id="dmAdd">+ přidat řádek</button>`;dmPrev();
  f.oninput=e=>{const t=e.target;if(t.id==='dmS')dmSoup=t.value;else if(t.dataset.i!=null)dmRows[+t.dataset.i][t.dataset.k]=t.value;DM[dmDate.value]={soup:dmSoup,rows:dmRows};localStorage.setItem(DMK,JSON.stringify(DM));dmPrev()};
  f.onclick=e=>{const b=e.target.closest('.dmx');if(!b)return;dmRows.splice(+b.dataset.del,1);DM[dmDate.value]={soup:dmSoup,rows:dmRows};localStorage.setItem(DMK,JSON.stringify(DM));dmRender()};
  document.getElementById('dmAdd').onclick=()=>{dmRows.push({n:'',g:'',p:''});dmRender()}}
-function dmLines(){const rows=dmRows.filter(r=>r.n.trim());return rows.map((r,i)=>({k:'ABCDEFGH'[i],no:'('+(i+1)+')',g:String(r.g).trim(),n:r.n.trim(),p:String(r.p).trim()}))}
+function dmLines(){const rows=dmRows.filter(r=>r.n.trim());return rows.map((r,i)=>({k:'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i]||i+1,no:'('+(i+1)+')',g:String(r.g).trim(),n:r.n.trim(),p:String(r.p).trim()}))}
 function dmTitle(){const d=pd(dmDate.value);return DN[d.getDay()]+' '+d.getDate()+'.'+(d.getMonth()+1)+'.'+d.getFullYear()}
 const DES=[['Čistá bílá','w'],['Tenké linky','l6'],['Tečkované vodítko','l7'],['Rámeček','l8'],['Krémový přechod','t9'],['Šalvějový přechod','t10']];
 let dmDes=+localStorage.getItem('maestro_dmdes')||0,dmPv='A';if(!(dmDes>=0&&dmDes<DES.length))dmDes=0;
