@@ -240,6 +240,8 @@ table.t{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 .modal{position:fixed;inset:0;background:#0008;display:grid;place-items:center;z-index:50;padding:16px}
 .modal>div{background:var(--bg);border-radius:14px;padding:20px;width:min(480px,100%);display:grid;gap:12px}
 .modal label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
+.bk{color:var(--mut);flex:1 1 300px;min-width:0}.bk.ok,.bk.bad,.bk.run{border-radius:8px;padding:8px 12px;font-weight:600;color:var(--ink)}
+.bk.ok{background:light-dark(#dff3e3,#1d3d26)}.bk.bad{background:light-dark(#ffe3de,#4a1f1a)}.bk.run{background:light-dark(#fff4c2,#4a3d10)}
 .modal label.cb{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:15px}
 .modal input[type=checkbox]{width:20px;height:20px;min-height:0}
 </style>
@@ -263,7 +265,8 @@ table.t{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
   <div class="sec" style="max-width:760px"><h2>Záloha a import dat</h2>
     <p class="muted" style="margin:0 0 10px">Záloha stáhne celou databázi (všechny měsíce, strávníky i ceny) do jednoho souboru .json. Stejný soubor jde později nahrát zpět. Nahráním se přepíšou záznamy se stejným označením, ostatní zůstanou.</p>
     <div class="row"><button id="jExp">Stáhnout zálohu všeho (.json)</button><label class="row" style="gap:8px"><button id="jImpB">Nahrát data ze souboru…</button><input type="file" id="jImp" accept=".json,application/json" class="hide"></label><span id="jInfo" class="muted"></span></div>
-    <div class="row" style="margin-top:8px"><button id="bkDir">Zálohovat do složky data (OneDrive)</button><span id="bkInfo" class="muted">Jednou denně se záloha ukládá sama, když je aplikace otevřená a složka data povolená.</span></div>
+    <div class="row" style="margin-top:8px"><button id="bkDir">Zálohovat do složky data (OneDrive)</button><span id="bkInfo" class="bk" role="status"></span></div>
+    <p class="muted" style="margin:6px 0 0;font-size:13px">Jednou denně se záloha ukládá sama, když je aplikace otevřená a složka data povolená.</p>
   </div>
 </main>
 
@@ -945,27 +948,50 @@ function bkHandle(){return new Promise(ok=>{try{const r=indexedDB.open('maestro_
   r.onsuccess=()=>{try{const q=r.result.transaction('h').objectStore('h').get('dir');q.onsuccess=()=>ok(q.result||null);q.onerror=()=>ok(null)}catch(_){ok(null)}};r.onerror=()=>ok(null)}catch(_){ok(null)}})}
 function bkSetHandle(h){return new Promise(ok=>{try{const r=indexedDB.open('maestro_data',1);r.onupgradeneeded=()=>r.result.createObjectStore('h');
   r.onsuccess=()=>{const t=r.result.transaction('h','readwrite');t.objectStore('h').put(h,'dir');t.oncomplete=()=>ok();t.onerror=()=>ok()};r.onerror=()=>ok()}catch(_){ok()}})}
+// Data se berou přímo z cloudu; bez připojení se záloha neuloží, aby nepřepsala úplnou zálohu neúplnou.
 async function bkCollect(){const out={app:'obedy',ver:1,exported:new Date().toISOString(),docs:{}};
-  for(const c of['config','months','customers','orders']){const q=await db.collection(c).get();q.docs.forEach(d=>{out.docs[c+'/'+d.id]=d.data()})}return out}
+  for(const c of['config','months','customers','orders']){const q=await db.collection(c).get({source:'server'});q.docs.forEach(d=>{out.docs[c+'/'+d.id]=d.data()})}return out}
+// Výsledek zálohy vedle tlačítka: ok = uloženo, bad = neuloženo, run = probíhá, '' = jen informace.
+function bkShow(k,t){const el=$('#bkInfo');el.className='bk'+(k?' '+k:'');el.textContent=t}
+function bkLast(){try{const j=JSON.parse(localStorage.getItem('obedy-bk-last')||'null');if(j&&j.t)return new Date(j.t).toLocaleString('cs-CZ',{day:'numeric',month:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  const d=localStorage.getItem('obedy-bk-day');if(d){const[y,m,q]=d.split('-').map(Number);return q+'. '+m+'. '+y}}catch(_){}return''}
+const bkWhen=()=>{const l=bkLast();return l?'Poslední záloha z tohoto počítače: '+l+'.':'O dřívější záloze z tohoto počítače tu není záznam.'};
+function bkErr(e){const n=e&&e.name,c=e&&e.code;
+  if(n==='AbortError')return'složka nebyla vybraná nebo ji prohlížeč nepovolil. Klepněte znovu a vyberte složku data.';
+  if(n==='NotAllowedError'||n==='SecurityError')return'prohlížeč nemá povolený zápis do složky. Klepněte znovu, vyberte složku data a zvolte Povolit.';
+  if(n==='NotFoundError')return'zapamatovaná složka už neexistuje nebo byla přesunutá. Klepněte znovu a vyberte složku data.';
+  if(n==='NoModificationAllowedError')return'soubor zálohy je právě otevřený nebo ho používá jiný program (třeba OneDrive). Zkuste to za chvíli.';
+  if(n==='QuotaExceededError')return'na disku není dost místa.';
+  if(c==='unavailable')return'není spojení s cloudem. Zkontrolujte internet a zkuste to znovu.';
+  if(c==='permission-denied')return'přihlášený účet nemá přístup k datům.';
+  return'nastala chyba ('+(c||(e&&e.message)||e)+').'}
+let bkPick=false,bkBusy=false;
 async function autoBackup(manual){
-  if(!db||!window.showDirectoryPicker)return;
+  if(bkBusy)return;
+  if(!window.showDirectoryPicker){bkShow(manual?'bad':'',(manual?'✕ Neuloženo: ':'')+'do složky jde zálohovat jen v Chrome nebo Edge na počítači. Tady použijte Stáhnout zálohu všeho.');return}
+  if(!db){if(manual)bkShow('bad','✕ Neuloženo: aplikace není připojená k databázi. Otevřete ji z webu a přihlaste se.');return}
+  const b=$('#bkDir');bkBusy=true;if(manual){b.disabled=true;bkShow('run','Čekám na povolení složky v okně prohlížeče…')}
   try{
-    let h=await bkHandle();
+    let h=manual&&bkPick?null:await bkHandle();
     if(h&&h.queryPermission&&await h.queryPermission({mode:'readwrite'})!=='granted'){
-      if(!manual)return;                       /* bez kliknutí se o povolení nežádá */
-      if(await h.requestPermission({mode:'readwrite'})!=='granted')h=null}
-    if(!h){if(!manual)return;h=await window.showDirectoryPicker({mode:'readwrite',id:'maestro-data'});await bkSetHandle(h)}
+      if(!manual){bkShow('bad','Automatická záloha neproběhla, prohlížeč potřebuje znovu povolit složku. Klepněte na Zálohovat. '+bkWhen());return} /* bez kliknutí se o povolení nežádá */
+      if(await h.requestPermission({mode:'readwrite'})!=='granted'){bkPick=true;const e=new Error('');e.name='NotAllowedError';throw e}}
+    if(!h){if(!manual){bkShow('','Automatická záloha zatím nemá vybranou složku. Klepněte na Zálohovat a vyberte složku data. '+bkWhen());return}
+      h=await window.showDirectoryPicker({mode:'readwrite',id:'maestro-data'});await bkSetHandle(h);bkPick=false}
     const day=new Date().toLocaleDateString('sv');
-    if(!manual&&localStorage.getItem('obedy-bk-day')===day)return;
-    const dir=await h.getDirectoryHandle('obedy',{create:true});
-    const out=await bkCollect(),txt=JSON.stringify(out),n=Object.keys(out.docs).length;
+    if(!manual&&localStorage.getItem('obedy-bk-day')===day){bkShow('',bkWhen());return}
+    if(manual)bkShow('run','Zálohuji…');
+    const out=await bkCollect(),n=Object.keys(out.docs).length,blob=new Blob([JSON.stringify(out)],{type:'application/json'});
     if(n<1)throw new Error('prázdná databáze – záloha se nepřepisuje');
-    for(const nm of['obedy-zaloha-posledni.json','obedy-zaloha-'+day+'.json']){const w=await(await dir.getFileHandle(nm,{create:true})).createWritable();await w.write(txt);await w.close()}
-    try{localStorage.setItem('obedy-bk-day',day)}catch(_){}
-    const t=new Date().toLocaleTimeString('cs-CZ',{hour:'2-digit',minute:'2-digit'});
-    const el=$('#bkInfo');if(el)el.textContent=`Do složky ${h.name}\\obedy uloženo ${t} (${n} záznamů).`;
-    if(manual)toast('Záloha uložena do složky '+h.name+'\\obedy')
-  }catch(e){if(manual&&e&&e.name!=='AbortError')toast('Zálohu do složky se nepodařilo uložit ('+(e.code||e.message)+')')}}
+    const dir=await h.getDirectoryHandle('obedy',{create:true});
+    for(const nm of['obedy-zaloha-posledni.json','obedy-zaloha-'+day+'.json']){const f=await dir.getFileHandle(nm,{create:true}),w=await f.createWritable();await w.write(blob);await w.close();
+      if((await f.getFile()).size!==blob.size)throw new Error('soubor '+nm+' se nezapsal celý')}
+    try{localStorage.setItem('obedy-bk-day',day);localStorage.setItem('obedy-bk-last',JSON.stringify({t:Date.now(),n}))}catch(_){}
+    const mo=new Set(Object.keys(out.docs).filter(k=>k.startsWith('orders/')).map(k=>k.slice(7,14)));
+    bkShow('ok',`✓ Zálohováno ${new Date().toLocaleTimeString('cs-CZ',{hour:'2-digit',minute:'2-digit'})} do složky ${h.name}\\obedy (${n} záznamů, objednávky: ${[...mo].sort().map(k=>+k.slice(5)+'/'+k.slice(0,4)).join(', ')||'žádné'}).`)
+  }catch(e){if(e&&e.name==='NotFoundError')bkPick=true;bkShow('bad','✕ '+(manual?'Neuloženo: ':'Automatická záloha se neuložila: ')+bkErr(e)+' '+bkWhen())}
+  finally{bkBusy=false;b.disabled=false}}
+bkShow('',bkWhen());
 async function importJson(file){if(!db)return toast('Aplikace není připojená k databázi. Otevřete ji přes adresu vidlak3-coder.github.io/obedy a přihlaste se.');
   let j;try{j=JSON.parse(await file.text())}catch(_){return toast('Soubor není platný JSON.')}
   const docs=j&&j.docs&&typeof j.docs==='object'?j.docs:null;if(!docs)return toast('Tento soubor neobsahuje data aplikace Obědy.');
