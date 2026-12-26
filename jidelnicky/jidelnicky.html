@@ -57,6 +57,11 @@ main{max-width:none;margin:0 auto;padding:14px 20px 60px}
 .ptot{text-align:right;margin:6px 0}
 .mb{display:flex;gap:8px;margin-top:10px}.mb button{background:#eee;color:#333}.mb button.go{background:var(--acc);color:#fff}
 header.top .nav a.cur{font-weight:700;border-bottom:2px solid #fff}
+#viewP .nxh{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;margin-bottom:10px}#viewP .nxh b{font-size:17px}
+#viewP .nxg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:10px}
+#viewP .nx{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px;line-height:1.4}#viewP .nx.we{background:#faf6ea}#viewP .nx.dnes{border:2px solid var(--acc)}
+#viewP .nx h3{margin:0 0 6px;font-size:15px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}#viewP .nx h3 small{font-weight:400;color:var(--mut)}#viewP .nx h3 .nv{margin-left:auto;color:#9a5b00}
+#viewP .nx p{margin:0 0 4px}#viewP .nx div{display:flex;gap:8px;padding:2px 0}#viewP .nx div b{color:var(--acc);width:12px;flex:none}#viewP .nx div span{flex:1}#viewP .nx div i{font-style:normal;color:var(--mut);white-space:nowrap}
 #subbar{background:#f1e8e3;border-bottom:1px solid #ddd;padding:6px 20px;display:flex;gap:6px}#subbar button{background:#fff;color:#555;border:1px solid #ccc;padding:5px 14px;font-weight:500}#subbar button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 #view1{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;align-items:start}#v1main{min-width:0}
 #monList{position:sticky;top:calc(var(--hh,0px) + 10px);max-height:calc(100vh - var(--hh,0px) - 24px);overflow:auto;background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 0;margin-top:10px}
@@ -154,8 +159,9 @@ body.mob-cal #sug div{padding:11px 12px;font-size:15px}
  <div class="nav"><a href="#jidelnicek" data-sec="jidelnicek">Jídelníček</a><a href="../denni-menu/denni-menu.html">Denní menu</a><a href="../obedy/index.html">Obědy</a><a href="../nastaveni.html">⚙️ Zálohy</a><a href="#jidla" data-sec="jidla">Jídla a pravidla</a><a href="#data" data-sec="data">Data a nastavení</a></div>
 </header>
 <div id="subbar"></div></div>
-<div class="tabbar" style="display:none"><div class="tabs"><button id="tH" class="on">📚 Historie</button><button id="tN">➕ Nový jídelníček</button><button id="tJ">🍴 Seznam jídel</button><button id="tR">📊 Pravidla z historie</button><button id="tD">💾 Data / záloha</button></div></div>
+<div class="tabbar" style="display:none"><div class="tabs"><button id="tP">📅 Dalších 10 dní</button><button id="tH" class="on">📚 Historie</button><button id="tN">➕ Nový jídelníček</button><button id="tJ">🍴 Seznam jídel</button><button id="tR">📊 Pravidla z historie</button><button id="tD">💾 Data / záloha</button></div></div>
 <main>
+ <div id="viewP" style="display:none"></div>
  <div id="viewH">
   <div class="card"><div class="row2"><b>Rok:</b><select id="hYear"></select><span id="hMonths" class="chips"></span></div>
    <div class="row2" id="hVars"></div></div>
@@ -1140,9 +1146,9 @@ function loadMonth(vid){const ym=ymSel();KNOWN=allDaysExcept(ym);const vs=store[
  else{const src=HIST.filter(d=>d.date.startsWith(ym));cur=src.length?{ym,days:src.map(normDay),vid:null,name:''}:null}
  UNDO=[];REDO=[];updUR();document.getElementById('days').innerHTML='';refreshVarUI();render()}
 monSel.onchange=yr.onchange=()=>loadMonth();
-const TABS=[['tH','viewH'],['tN','view1'],['tJ','viewJ'],['tR','view2'],['tD','view3']];
+const TABS=[['tP','viewP'],['tH','viewH'],['tN','view1'],['tJ','viewJ'],['tR','view2'],['tD','view3']];
 function showTab(id){TABS.forEach(([t,v])=>{document.getElementById(t).classList.toggle('on',t==id);document.getElementById(v).style.display=t==id?'':'none'});
- if(id=='tR'){renderRules();renderFreq()}if(id=='tH')renderHist();if(id=='tJ')renderDishes();if(id=='tN'){refreshVarUI();nPreview()}}
+ if(id=='tR'){renderRules();renderFreq()}if(id=='tP')renderNext();if(id=='tH')renderHist();if(id=='tJ')renderDishes();if(id=='tN'){refreshVarUI();nPreview()}}
 TABS.forEach(([t])=>document.getElementById(t).onclick=()=>showTab(t));
 
 document.getElementById('cfgGap').value=cfg.gap;document.getElementById('cfgSoup').value=cfg.soupGap;
@@ -1390,6 +1396,18 @@ document.getElementById('bSaveDir').onclick=async()=>{if(!window.showDirectoryPi
  try{const h=await showDirectoryPicker({id:'maestro-historie',mode:'read'});await FSDB.set(h);alert('Hotovo. Okno „Uložit“ se bude otevírat ve složce: '+h.name)}catch(e){}};
 function nPreview(){if(document.getElementById('view1').style.display=='none')return;const pts=showPreview(document.getElementById('nPv'),document.getElementById('nPvIn'),cur?sheets(cur.days,cur.ym,+(localStorage.getItem('maestro_tiskver')||2)):'')}
 window.addEventListener('resize',()=>{nPreview();hPreview()});
+/* ================= Dalších 10 dní (dnešek + 10 dní dopředu) =================
+   Platí finální varianta měsíce, jinak první rozpracovaná (označí se jako návrh), jinak původní jídelníček z Wordu. */
+const NEXT_DAYS=10;
+function dayPlan(ds){const vs=store[ds.slice(0,7)]||[],v=vs.find(x=>x.final)||vs[0],d=v&&((v.final&&v.finalDays)||v.days||[]).find(x=>x.date===ds);
+ if(d)return{d,draft:!v.final};const h=HIST.find(x=>x.date===ds);return h?{d:h,draft:false}:null}
+function renderNext(){const t=pd(iso(new Date())),L=[];for(let i=0;i<=NEXT_DAYS;i++)L.push(new Date(t.getFullYear(),t.getMonth(),t.getDate()+i));
+ const dm=x=>x.getDate()+'. '+(x.getMonth()+1)+'.';
+ document.getElementById('viewP').innerHTML='<div class="nxh"><b>Jídla na dalších '+NEXT_DAYS+' dní</b><span class="mu">od dneška '+dm(L[0])+' do '+dm(L[NEXT_DAYS])+' '+L[NEXT_DAYS].getFullYear()+'</span></div><div class="nxg">'+L.map((x,i)=>{
+  const ds=iso(x),p=dayPlan(ds),d=p&&p.d,we=x.getDay()==0||x.getDay()==6||holiday(ds),soup=d&&d.soup?(typeof d.soup=='string'?d.soup:d.soup.n||''):'';
+  const body=!d?'<p class="mu">Jídelníček na tento den zatím není.</p>':d.closed?'<p>Zavřeno</p>':'<p>Polévka: '+esc(soup)+'</p>'+(d.items||[]).map((it,k)=>'<div><b>'+('ABCDEFGHIJ'[k]||'')+'</b><span>'+esc(it.n)+'</span>'+(it.p?'<i>'+esc(it.p)+',-</i>':'')+'</div>').join('');
+  return'<section class="nx'+(we?' we':'')+(i==0?' dnes':'')+'" data-d="'+ds+'"><h3>'+DN[x.getDay()]+' '+dm(x)+(i<2?'<small>'+['dnes','zítra'][i]+'</small>':'')+(holiday(ds)?'<small>svátek</small>':'')+(p&&p.draft&&!d.closed?'<small class="nv">návrh, není finální</small>':'')+'</h3>'+body+'</section>'}).join('')+'</div>'}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&document.getElementById('viewP').style.display!='none')renderNext()}); // stránka otevřená přes noc se posune na nový den
 /* ================= Historie ================= */
 let H={ym:null,vid:null};
 function monthsWithData(){const m={};for(const d of HIST)m[d.date.slice(0,7)]=1;for(const ym in store)m[ym]=1;return m}
@@ -1418,15 +1436,18 @@ document.getElementById('hEdit').onclick=()=>{if(!H.ym)return;const [y,m]=H.ym.s
 
 loadMonth();
 /* ===== nové uspořádání: 4 sekce nahoře + podzáložky ===== */
-const SEC={tN:'jidelnicek',tH:'jidelnicek',tJ:'jidla',tR:'jidla',tD:'data'};
-const SUB={jidelnicek:[['tN','Měsíc a úpravy'],['tH','📚 Přehled minulých let']],jidla:[['tJ','Seznam jídel'],['tR','Pravidla z historie']],data:[]};
+const SEC={tP:'jidelnicek',tN:'jidelnicek',tH:'jidelnicek',tJ:'jidla',tR:'jidla',tD:'data'};
+const SUB={jidelnicek:[['tP','📅 Dalších 10 dní'],['tH','📚 Přehled jídelníčků'],['tN','Měsíc a úpravy']],jidla:[['tJ','Seznam jídel'],['tR','Pravidla z historie']],data:[]};
 function setHH(){const w=document.getElementById('topwrap');if(w)document.documentElement.style.setProperty('--hh',w.offsetHeight+'px')}
 function updateNav(id){const sec=SEC[id];document.querySelectorAll('header.top .nav a[data-sec]').forEach(a=>a.classList.toggle('cur',a.dataset.sec===sec));
  const sb=document.getElementById('subbar'),L=SUB[sec]||[];sb.innerHTML=L.map(([t,l])=>'<button data-t="'+t+'" class="'+(t==id?'on':'')+'">'+l+'</button>').join('');sb.style.display=L.length?'':'none';setHH()}
 document.getElementById('subbar').addEventListener('click',e=>{const b=e.target.closest('button[data-t]');if(b)showTab(b.dataset.t)});
-const _showTab=showTab;showTab=function(id){_showTab(id);updateNav(id)};
-function applyHash(){const m={jidelnicek:'tN',jidla:'tJ',data:'tD',historie:'tH',pravidla:'tR'};showTab(m[location.hash.slice(1)]||'tN')}
-window.addEventListener('hashchange',applyHash);window.addEventListener('resize',setHH);
+const _showTab=showTab;showTab=function(id){_showTab(id);updateNav(id);if(!matchMedia('(max-width:820px)').matches)history.replaceState(history.state,'','#'+{tP:'dalsi-dny',tH:'historie',tN:'mesic',tJ:'jidla',tR:'pravidla',tD:'data'}[id])}; // adresa si pamatuje záložku: obnovení stránky i Zpět vrátí stejnou (v mobilu ne, tam historii používá vysouvací panel)
+/* Jídelníček se na počítači otevírá na dalších 10 dnech; v mobilu rovnou na kalendáři měsíce. #mesic = přímo Měsíc a úpravy */
+function applyHash(){const first=matchMedia('(max-width:820px)').matches?'tN':'tP',m={'dalsi-dny':'tP',jidelnicek:first,mesic:'tN',jidla:'tJ',data:'tD',historie:'tH',pravidla:'tR'};showTab(m[location.hash.slice(1)]||first)}
+window.addEventListener('hashchange',applyHash);
+document.querySelector('header.top .nav a[data-sec="jidelnicek"]').addEventListener('click',()=>{if(location.hash==='#jidelnicek')applyHash()}); // stejná adresa sama nic nespustí
+window.addEventListener('resize',setHH);
 let savedVid=null;
 function updSteps(){const el=document.getElementById('steps');if(!el)return;const v=cur&&store[cur.ym]&&store[cur.ym].find(x=>x.id===cur.vid);
  const S=[['Vygenerovat',!!cur],['Upravit jídla',!!cur],['Označit jako finální',!!(v&&v.final)],['Uložit do složky',!!(cur&&savedVid===cur.vid)],['Tisk / Word',false]];
@@ -1497,7 +1518,7 @@ function sheet(){const on=!!S&&(cur||S=='more'||S=='months');$s.classList.toggle
   const N=el('mobN'),P=el('mobP');if(document.activeElement!==N)N.value=n||'';if(P&&document.activeElement!==P)P.value=it.p??'';el('mobL').textContent=lock?'Odemknout':'Zamknout';return}
  else if(S=='more'){const I=[];const add=(t,m,ok)=>I.push('<button class="mi" data-m="'+m+'"'+(ok===false?' disabled':'')+'>'+t+'</button>'),b=id=>!el(id).disabled;
   add('Zpět o krok','c:bUndo',UNDO.length>0);add('Znovu','c:bRedo',REDO.length>0);add('Varianty měsíce a název','var',!!cur);add(el('bFinal').textContent.replace('★ ',''),'c:bFinal',b('bFinal')&&!!cur);
-  if(el('bRevert').style.display!='none')add('Vrátit na finální','c:bRevert');add('Poměr masa','c:bRules');add('Uložené verze','c:bVers',!!cur);if(!native)add('Náhled na papíře','paper',!!cur);add('Uložit jako Word','c:bWord',!!cur);add('Přehled minulých let','hist');add('Seznam jídel a pravidla','jidla');add('Smazat variantu','c:bDel',b('bDel')&&!!cur);
+  if(el('bRevert').style.display!='none')add('Vrátit na finální','c:bRevert');add('Poměr masa','c:bRules');add('Uložené verze','c:bVers',!!cur);if(!native)add('Náhled na papíře','paper',!!cur);add('Uložit jako Word','c:bWord',!!cur);add('Dalších 10 dní','dny');add('Přehled jídelníčků','hist');add('Seznam jídel a pravidla','jidla');add('Smazat variantu','c:bDel',b('bDel')&&!!cur);
   h=I.join('')+'<button class="big go" data-m="close">Zavřít</button>'}
  else if(S=='months'){const set=new Set(Object.keys(store).filter(k=>(store[k]||[]).length));HIST.forEach(x=>set.add(x.date.slice(0,7)));const Y={};[...set].sort().forEach(k=>(Y[k.slice(0,4)]=Y[k.slice(0,4)]||[]).push(k));
   h='<h2>Vybrat měsíc</h2>'+Object.keys(Y).sort().reverse().map(y=>'<h4>'+y+'</h4><div class="mg">'+Y[y].map(k=>'<button data-m="ym" data-i="'+k+'" class="'+(k==ymSel()?'on':'')+'">'+Mn(+k.slice(5)-1)+'</button>').join('')+'</div>').join('')+'<button class="big go" data-m="close">Zavřít</button>'}
@@ -1527,6 +1548,7 @@ function click(e){const b=e.target.closest('[data-m]');if(!b){if(e.target===$s)c
  else if(m=='ym'){close();goYm(+i.slice(0,4),+i.slice(5)-1)}
  else if(m=='vsel'){varSel.value=i;varSel.onchange();later()}
  else if(m=='newvar'){const L=(store[cur.ym]||[]).map(v=>v.name);let k=L.length+1,n;do n=defaultName(cur.ym)+' – '+k++;while(L.includes(n));close();varName.value=n;el('bGen').click()}
+ else if(m=='dny'){close();showTab('tP')}
  else if(m=='hist'){close();showTab('tH')}
  else if(m=='jidla'){close();showTab('tJ')}
  else if(m.startsWith('c:')){close();el(m.slice(2)).click();later()}}
