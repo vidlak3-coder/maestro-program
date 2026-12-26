@@ -8,7 +8,9 @@
 :root{--ink:#222;--mut:#777;--acc:#9b2d20;--line:#ddd}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.4 "Segoe UI",Arial,sans-serif;color:var(--ink);background:#f6f4f2}
-header{background:var(--acc);color:#fff;padding:14px 22px}
+header{background:var(--acc);color:#fff;padding:14px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+#verze{font-size:13px;line-height:1.35;text-align:right}
+#verze b{display:block;font-size:15px}
 header h1{margin:0;font-size:22px;font-weight:600;letter-spacing:.5px}
 main{max-width:1000px;margin:26px auto;padding:0 20px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
@@ -41,7 +43,7 @@ h3{margin:30px 0 8px;font-size:15px;color:var(--mut);font-weight:600;text-transf
 </style>
 </head>
 <body>
-<header><h1>🍽️ Maestro</h1></header>
+<header><h1>🍽️ Maestro</h1><div id="verze"></div></header>
 <main>
   <div id="objednat"></div>
   <div class="grid">
@@ -78,6 +80,7 @@ h3{margin:30px 0 8px;font-size:15px;color:var(--mut);font-weight:600;text-transf
 try{var d=localStorage.getItem('obedy-bk-day');var el=document.getElementById('bkO');
   if(d&&el)el.innerHTML='Poslední záloha do složky <b>data\\obedy</b>: '+d}catch(e){}
 </script>
+<script src="spolecne/verze.js"></script>
 <script src="spolecne/objednat.js"></script>
 </body>
 </html>
