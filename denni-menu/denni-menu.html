@@ -76,7 +76,7 @@ main{max-width:none;margin:0 auto;padding:14px 20px 60px}
   <div id="dmForm"></div>
   <div class="dm-bar" style="margin-top:12px"><b style="align-self:center">Vzhled:</b><span id="dmDes"></span></div>
     <div class="dm-bar"><button class="pri" id="dmCopy">📋 Zkopírovat text (Meníčka.cz)</button> <button id="dmMnk" title="Vyrobí XML feed a nahraje ho na web, odkud si ho Meníčka.cz stahují">📤 Poslat na Meníčka.cz</button></div><div id="dmMsg" class="mu"></div></div>
-  <div class="card"><div class="dm-bar" style="margin:0 0 8px"><b style="align-self:center">Náhled:</b><button id="pvA" class="on">Plakát na dveře</button><button id="pvB">Lístky na stoly</button><span style="flex:1"></span><label class="mu" style="align-self:center" title="Kolik kopií plakátu na dveře se vytiskne najednou">Plakát na dveře – kopií: <input id="dmCopies" type="number" min="1" max="20" style="width:52px;padding:4px"></label> <button class="pri" id="dmPrint">🖨️ Tisk</button></div><div id="dmPv"><div id="dmPvIn"></div></div></div></div>
+  <div class="card"><div class="dm-bar" style="margin:0 0 8px"><b style="align-self:center">Náhled:</b><button id="pvA" class="on">Plakát na dveře</button><button id="pvB">Lístky na stoly</button><span style="flex:1"></span><label class="mu" style="align-self:center" title="Kolik kopií se vytiskne najednou (plakát a lístky mají každý svůj počet)"><span id="dmCopL">Plakát na dveře</span> – kopií: <input id="dmCopies" type="number" min="1" max="20" style="width:52px;padding:4px"></label> <button class="pri" id="dmPrint">🖨️ Tisk</button></div><div id="dmPv"><div id="dmPvIn"></div></div></div></div>
 </div></main>
 <div id="printArea"></div>
 <script src="../spolecne/menicka.js"></script>
@@ -115,12 +115,16 @@ function dmPrev(){const box=document.getElementById('dmPv'),inn=document.getElem
  const k=Math.min(1,box.clientWidth/w);inn.style.width=w+'px';inn.style.height=h+'px';inn.style.transform='scale('+k+')';box.style.height=(h*k)+'px';dmFit(inn)}
 function dmDesBtns(){document.getElementById('dmDes').innerHTML=DES.map((d,i)=>`<button data-d="${i}" class="${i==dmDes?'on':''}">${i+1}. ${d[0]}</button>`).join(' ')}
 document.getElementById('dmDes').onclick=e=>{const b=e.target.closest('button');if(!b)return;dmDes=+b.dataset.d;localStorage.setItem('maestro_dmdes',dmDes);dmDesBtns();dmPrev()};
-document.getElementById('pvA').onclick=()=>{dmPv='A';pvA.classList.add('on');pvB.classList.remove('on');dmPrev()};document.getElementById('pvB').onclick=()=>{dmPv='B';pvB.classList.add('on');pvA.classList.remove('on');dmPrev()};
+document.getElementById('pvA').onclick=()=>{dmPv='A';pvA.classList.add('on');pvB.classList.remove('on');dmCopShow();dmPrev()};document.getElementById('pvB').onclick=()=>{dmPv='B';pvB.classList.add('on');pvA.classList.remove('on');dmCopShow();dmPrev()};
 function doPrintP(html,orient){let st=document.getElementById('pgst');if(!st){st=document.createElement('style');st.id='pgst';document.head.appendChild(st)}
  st.textContent='@media print{@page{size:A4 '+orient+';margin:0}}';const pa=document.getElementById('printArea');pa.innerHTML=html;pa.style.display='block';dmFit(pa);pa.style.display='';setTimeout(()=>window.print(),100)}
-const dmCop=document.getElementById('dmCopies');dmCop.value=Math.max(1,Math.min(20,+localStorage.getItem('maestro_dmcopies')||4));
-dmCop.onchange=()=>{dmCop.value=Math.max(1,Math.min(20,Math.round(+dmCop.value)||1));localStorage.setItem('maestro_dmcopies',dmCop.value)};
-document.getElementById('dmPrint').onclick=()=>{if(dmPv==='B')doPrintP(`<div class="dsheet">${[0,1,2,3].map(()=>dmCard('card')).join('')}</div>`,'portrait');else{dmCop.onchange();const n=+dmCop.value,one=dmCard('poster');doPrintP(Array.from({length:n},(_,i)=>`<div style="page-break-after:${i<n-1?'always':'auto'};break-after:${i<n-1?'page':'auto'}">${one}</div>`).join(''),'landscape')}};
+const dmCop=document.getElementById('dmCopies'),dmCopN=v=>Math.max(1,Math.min(20,Math.round(+v)||1));
+const DMC={A:['maestro_dmcopies',4,'Plakát na dveře'],B:['maestro_dmcopies_b',2,'Lístky na stoly']}; // výchozí počet kopií: plakát 4×, lístky 2×
+function dmCopShow(){const[k,def,t]=DMC[dmPv];dmCop.value=dmCopN(localStorage.getItem(k)||def);document.getElementById('dmCopL').textContent=t}
+dmCopShow();
+dmCop.onchange=()=>{dmCop.value=dmCopN(dmCop.value);localStorage.setItem(DMC[dmPv][0],dmCop.value)};
+document.getElementById('dmPrint').onclick=()=>{dmCop.onchange();const n=+dmCop.value,B=dmPv==='B',one=B?`<div class="dsheet" style="page-break-after:auto;break-after:auto">${[0,1,2,3].map(()=>dmCard('card')).join('')}</div>`:dmCard('poster');
+ doPrintP(Array.from({length:n},(_,i)=>`<div style="page-break-after:${i<n-1?'always':'auto'};break-after:${i<n-1?'page':'auto'}">${one}</div>`).join(''),B?'portrait':'landscape')};
 document.getElementById('dmCopy').onclick=()=>{const t=(dmSoup?'POLÉVKA: '+dmSoup+'\n':'')+dmLines().map((l,i)=>(i+1)+'. '+(l.g?l.g+(/\d$/.test(l.g)?'g ':' '):'')+l.n+(l.p?' '+l.p+'  Kč':'')).join('\n');
  navigator.clipboard.writeText(t).then(()=>{document.getElementById('dmMsg').textContent='Zkopírováno – vložte do administrace Meníčka.cz.'}).catch(()=>{prompt('Zkopírujte:',t)})};
 document.getElementById('dmReload').onclick=()=>{if(confirm('Přepsat zadané údaje tohoto dne údaji z jídelníčku?'))dmLoad(true)};
