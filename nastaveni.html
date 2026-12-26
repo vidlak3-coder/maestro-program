@@ -27,8 +27,9 @@ table{border-collapse:collapse;width:100%;margin-top:6px}td{padding:5px 8px;bord
 <main>
   <div class="card">
     <h2>Datová složka</h2>
-    <div class="mut">Jedna složka <b>data</b> (na OneDrivu v Maestro-program) pro jídelníčky i zálohu obědů.</div>
+    <div class="mut">Jedna složka <b>data</b> (na OneDrivu v Maestro-sjednoceny) pro jídelníčky i zálohu obědů.</div>
     <div class="row"><span id="dirSt" class="st">Zjišťuji…</span><button id="dirB" class="sec">Povolit / vybrat složku</button></div>
+    <div id="dirMsg" class="mut" role="status"></div>
   </div>
 
   <div class="card">
@@ -64,6 +65,8 @@ table{border-collapse:collapse;width:100%;margin-top:6px}td{padding:5px 8px;bord
 })();
 </script>
 <script>
+/* Zapamatovaná složka může mít povolení, i když už v počítači není (přesunutá, přejmenovaná). */
+window.dirExists=async function(h){try{for await(var k of h.keys())break;return true}catch(e){if(e&&e.name==='NotFoundError')return false;return true}};
 (function(){
   var $=function(i){return document.getElementById(i)};
   function idb(){return new Promise(function(ok,ko){var r=indexedDB.open('maestro_data',1);r.onupgradeneeded=function(){r.result.createObjectStore('h')};r.onsuccess=function(){ok(r.result)};r.onerror=function(){ko(r.error)}})}
@@ -78,6 +81,7 @@ table{border-collapse:collapse;width:100%;margin-top:6px}td{padding:5px 8px;bord
     if(!h){$('dirSt').textContent='Složka není vybraná v tomto prohlížeči';$('dirSt').className='st warn';tb.innerHTML='<tr><td>Vyber složku data tlačítkem výše.</td><td></td></tr>';return}
     var p=h.queryPermission?await h.queryPermission({mode:'readwrite'}):'granted';
     if(p!=='granted'){$('dirSt').textContent='Složka '+h.name+' – čeká na povolení';$('dirSt').className='st warn';tb.innerHTML='<tr><td>Klikni na „Povolit / vybrat složku“.</td><td></td></tr>';return}
+    if(!await dirExists(h)){$('dirSt').textContent='Složka '+h.name+' už neexistuje nebo byla přesunutá';$('dirSt').className='st bad';tb.innerHTML='<tr><td>Klikni na „Povolit / vybrat složku“ a vyber složku data znovu.</td><td></td></tr>';return}
     $('dirSt').textContent='Složka: '+h.name+' – povoleno';$('dirSt').className='st ok';
     var items=[['Jídelníčky (maestro-data.json)','maestro-data.json',1],['Historie jídelníčků (historie.json)','historie.json',30],['Obědy – poslední záloha','obedy/obedy-zaloha-posledni.json',2]];
     tb.innerHTML='';
@@ -88,13 +92,21 @@ table{border-collapse:collapse;width:100%;margin-top:6px}td{padding:5px 8px;bord
       else{var f=fmt(ms);c2.textContent=f.txt;c2.className=f.age>items[i][2]?'warn':'ok'}
       tr.appendChild(c1);tr.appendChild(c2);tb.appendChild(tr)}
   }
+  var pickNext=false;
+  function say(t,c){$('dirMsg').textContent=t;$('dirMsg').className='mut '+(c||'')}
   $('dirB').onclick=async function(){
+    if(!window.showDirectoryPicker){say('Tento prohlížeč neumí práci se složkou. Použij Chrome nebo Edge na počítači.','bad');return}
     try{
       var h=await getH();
-      if(h&&h.requestPermission&&await h.queryPermission({mode:'readwrite'})!=='granted'){if(await h.requestPermission({mode:'readwrite'})!=='granted')h=null}
-      if(!h){if(!window.showDirectoryPicker){alert('Tento prohlížeč neumí práci se složkou. Použij Chrome nebo Edge.');return}
-        h=await window.showDirectoryPicker({mode:'readwrite',id:'maestro-data'});await setH(h)}
-    }catch(e){}
+      /* čeká na povolení: nejdřív se jen zeptá; jinak (i při stavu „povoleno“) otevře výběr složky */
+      if(h&&!pickNext&&h.queryPermission&&await h.queryPermission({mode:'readwrite'})!=='granted'){
+        say('Potvrď přístup ke složce v okně prohlížeče.');
+        if(await h.requestPermission({mode:'readwrite'})==='granted'){say(await dirExists(h)?'✔ Složka '+h.name+' je povolená.':'');}
+        else{pickNext=true;say('Přístup nebyl povolený. Klikni znovu a vyber složku data.','bad')}
+      }else{
+        say('Vyber složku data v okně, které se otevřelo.');
+        h=await window.showDirectoryPicker({mode:'readwrite',id:'maestro-data'});await setH(h);pickNext=false;say('✔ Vybraná složka '+h.name+'.')}
+    }catch(e){say(e&&e.name==='AbortError'?'Výběr byl zavřený, složka zůstala beze změny.':'Složku se nepodařilo vybrat ('+(e&&e.message||e)+'). Klikni znovu.','bad')}
     refresh()};
   window.__refreshStatus=refresh;refresh();
 })();
@@ -162,6 +174,7 @@ table{border-collapse:collapse;width:100%;margin-top:6px}td{padding:5px 8px;bord
   async function odAdapter(){
     var h=await getH();
     if(h&&h.queryPermission&&await h.queryPermission({mode:'readwrite'})!=='granted'){if(await h.requestPermission({mode:'readwrite'})!=='granted')h=null}
+    if(h&&!await dirExists(h))h=null;   /* složka zmizela: vybere se nová */
     if(!h){if(!window.showDirectoryPicker)throw new Error('Tento prohlížeč neumí práci se složkou (použijte Chrome nebo Edge na počítači).');
       h=await window.showDirectoryPicker({mode:'readwrite',id:'maestro-data'});await setH(h)}
     return {name:h.name,save:function(n,t){return writeFile(h,'zalohy/'+n,t)},
