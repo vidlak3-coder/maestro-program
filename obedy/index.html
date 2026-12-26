@@ -53,7 +53,7 @@ input,select{border:1px solid var(--line);background:var(--bg);border-radius:8px
 </style>
 <header class="top">
   <a href="../index.html" title="Maestro – domů" style="color:inherit;text-decoration:none;font-size:14px;opacity:.85;white-space:nowrap">← Maestro</a>
-  <h1 style="display:flex;align-items:center;gap:10px"><img src="icon.svg" alt="" width="34" height="34" style="border-radius:8px">Obědy <small style="font-size:11px;font-weight:400;opacity:.7">verze 24.12.</small></h1>
+  <h1 style="display:flex;align-items:center;gap:10px"><img src="icon.svg" alt="" width="34" height="34" style="border-radius:8px">Obědy <small style="font-size:11px;font-weight:400;opacity:.7">verze 26.12.</small></h1>
   <nav class="tabs" id="tabs">
     <button data-s="Zadávání" data-v="entry" aria-current="true">Zadávání</button>
     <button data-s="Kuchyň" data-v="kitchen">Kuchyň</button>
@@ -965,32 +965,38 @@ function bkErr(e){const n=e&&e.name,c=e&&e.code;
   if(c==='unavailable')return'není spojení s cloudem. Zkontrolujte internet a zkuste to znovu.';
   if(c==='permission-denied')return'přihlášený účet nemá přístup k datům.';
   return'nastala chyba ('+(c||(e&&e.message)||e)+').'}
-let bkPick=false,bkBusy=false;
+let bkPick=false,bkRun=0;
+// Krok, který se zasekne (cloud, OneDrive, okno s povolením), po čase skončí hláškou, ne tichem.
+const bkWait=(pr,sec,msg)=>{let t;return Promise.race([pr,new Promise((_,no)=>{t=setTimeout(()=>no(new Error(msg)),sec*1000)})]).finally(()=>clearTimeout(t))};
 async function autoBackup(manual){
-  if(bkBusy)return;
+  const run=++bkRun,on=()=>run===bkRun;   /* klepnutí má přednost: nahradí případnou běžící automatickou zálohu */
   if(!window.showDirectoryPicker){bkShow(manual?'bad':'',(manual?'✕ Neuloženo: ':'')+'do složky jde zálohovat jen v Chrome nebo Edge na počítači. Tady použijte Stáhnout zálohu všeho.');return}
   if(!db){if(manual)bkShow('bad','✕ Neuloženo: aplikace není připojená k databázi. Otevřete ji z webu a přihlaste se.');return}
-  const b=$('#bkDir');bkBusy=true;if(manual){b.disabled=true;bkShow('run','Čekám na povolení složky v okně prohlížeče…')}
+  const b=$('#bkDir');if(manual){b.disabled=true;bkShow('run','Zálohuji… připravuji složku.')}
   try{
-    let h=manual&&bkPick?null:await bkHandle();
+    let h=manual&&bkPick?null:await bkWait(bkHandle(),5,'zapamatovanou složku se nepodařilo načíst, zavřete ostatní okna s programem Maestro a zkuste to znovu');
     if(h&&h.queryPermission&&await h.queryPermission({mode:'readwrite'})!=='granted'){
       if(!manual){bkShow('bad','Automatická záloha neproběhla, prohlížeč potřebuje znovu povolit složku. Klepněte na Zálohovat. '+bkWhen());return} /* bez kliknutí se o povolení nežádá */
-      if(await h.requestPermission({mode:'readwrite'})!=='granted'){bkPick=true;const e=new Error('');e.name='NotAllowedError';throw e}}
+      bkShow('run','Čekám na povolení: potvrďte přístup ke složce v okně prohlížeče nahoře.');
+      if(await bkWait(h.requestPermission({mode:'readwrite'}),90,'okno s povolením složky zůstalo bez odpovědi')!=='granted'){bkPick=true;const e=new Error('');e.name='NotAllowedError';throw e}}
     if(!h){if(!manual){bkShow('','Automatická záloha zatím nemá vybranou složku. Klepněte na Zálohovat a vyberte složku data. '+bkWhen());return}
+      bkShow('run','Vyberte složku data v okně, které se otevřelo.');
       h=await window.showDirectoryPicker({mode:'readwrite',id:'maestro-data'});await bkSetHandle(h);bkPick=false}
     const day=new Date().toLocaleDateString('sv');
     if(!manual&&localStorage.getItem('obedy-bk-day')===day){bkShow('',bkWhen());return}
-    if(manual)bkShow('run','Zálohuji…');
-    const out=await bkCollect(),n=Object.keys(out.docs).length,blob=new Blob([JSON.stringify(out)],{type:'application/json'});
+    if(!on())return;bkShow('run',manual?'Zálohuji… načítám data z cloudu.':'Automatická záloha právě probíhá…');
+    const out=await bkWait(bkCollect(),60,'cloud neodpověděl do minuty'),n=Object.keys(out.docs).length,blob=new Blob([JSON.stringify(out)],{type:'application/json'});
     if(n<1)throw new Error('prázdná databáze – záloha se nepřepisuje');
-    const dir=await h.getDirectoryHandle('obedy',{create:true});
+    if(!on())return;if(manual)bkShow('run','Zálohuji… zapisuji do složky '+h.name+'.');
+    await bkWait((async()=>{const dir=await h.getDirectoryHandle('obedy',{create:true});
     for(const nm of['obedy-zaloha-posledni.json','obedy-zaloha-'+day+'.json']){const f=await dir.getFileHandle(nm,{create:true}),w=await f.createWritable();await w.write(blob);await w.close();
-      if((await f.getFile()).size!==blob.size)throw new Error('soubor '+nm+' se nezapsal celý')}
+      if((await f.getFile()).size!==blob.size)throw new Error('soubor '+nm+' se nezapsal celý')}})(),60,'zápis do složky neskončil do minuty');
+    if(!on())return;
     try{localStorage.setItem('obedy-bk-day',day);localStorage.setItem('obedy-bk-last',JSON.stringify({t:Date.now(),n}))}catch(_){}
     const mo=new Set(Object.keys(out.docs).filter(k=>k.startsWith('orders/')).map(k=>k.slice(7,14)));
     bkShow('ok',`✓ Zálohováno ${new Date().toLocaleTimeString('cs-CZ',{hour:'2-digit',minute:'2-digit'})} do složky ${h.name}\\obedy (${n} záznamů, objednávky: ${[...mo].sort().map(k=>+k.slice(5)+'/'+k.slice(0,4)).join(', ')||'žádné'}).`)
-  }catch(e){if(e&&e.name==='NotFoundError')bkPick=true;bkShow('bad','✕ '+(manual?'Neuloženo: ':'Automatická záloha se neuložila: ')+bkErr(e)+' '+bkWhen())}
-  finally{bkBusy=false;b.disabled=false}}
+  }catch(e){if(!on())return;if(e&&e.name==='NotFoundError')bkPick=true;bkShow('bad','✕ '+(manual?'Neuloženo: ':'Automatická záloha se neuložila: ')+bkErr(e)+' '+bkWhen())}
+  finally{if(on())b.disabled=false}}
 bkShow('',bkWhen());
 async function importJson(file){if(!db)return toast('Aplikace není připojená k databázi. Otevřete ji přes adresu vidlak3-coder.github.io/obedy a přihlaste se.');
   let j;try{j=JSON.parse(await file.text())}catch(_){return toast('Soubor není platný JSON.')}
