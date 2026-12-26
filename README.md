@@ -16,6 +16,7 @@ Tady je jen **program** (kód). Žádná data restaurace – ta jsou ve složce 
 - `denni-menu/` – denní menu
 - `obedy/` – objednávky a rozvoz obědů (Firebase, vlastní service worker)
 - `spolecne/` – sdílený kód (`boot.js`, `kod.js`, `tisk.js`)
+- `spolecne/objednat.js` – upozornění na úvodní stránce (a v aplikaci oznámení), co je potřeba předem objednat; hlídaná jídla jsou v souboru nahoře
 - `data/` – data (mimo git)
 
 ## Zveřejnění přes GitHub Pages

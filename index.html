@@ -22,11 +22,28 @@ a.tile:hover{box-shadow:0 6px 20px rgba(0,0,0,.12);transform:translateY(-2px)}
 h3{margin:30px 0 8px;font-size:15px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.6px}
 .links a{display:inline-block;margin:0 14px 6px 0;color:var(--acc);text-decoration:none}
 .links a:hover{text-decoration:underline}
+/* upozornění, co objednat (spolecne/objednat.js) */
+.obj{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 18px;margin:0 0 18px;color:#555}
+.obj.on{background:#fff4d6;border:2px solid #e0a100;color:var(--ink);padding:16px 20px}
+.obj h2{margin:0;font-size:20px;color:var(--acc)}
+.obj h4{margin:12px 0 4px;font-size:14px;color:#6b5200}
+.obj ul{list-style:none;margin:0;padding:0}
+.obj li{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;padding:6px 0;border-top:1px solid #ecd9a0;font-size:17px}
+.obj li b{flex:1 1 220px}
+.obj li label{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;background:#fff;border:1px solid #cdb469;border-radius:8px;padding:6px 12px}
+.obj li input{width:20px;height:20px;min-height:0;margin:0}
+.obj li.ok{color:#8a8a8a}.obj li.ok b{text-decoration:line-through}.obj li.ok label{border-color:#ddd;color:#2e7d32}
+.obj p{margin:0}.obj.on p{margin-top:8px}
+.obj .w{color:#8a4b00;margin-top:6px}
+.obj .cfg{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid #e5dccb;font-size:14px}
+.obj .cfg select{font:inherit;padding:6px 8px;border:1px solid #bbb;border-radius:6px;background:#fff}
+.obj .cfg small{flex-basis:100%;color:#6b6b6b}
 </style>
 </head>
 <body>
 <header><h1>🍽️ Maestro</h1></header>
 <main>
+  <div id="objednat"></div>
   <div class="grid">
     <a class="tile" href="jidelnicky/jidelnicky.html#jidelnicek">
       <div class="ic">📚</div><h2>Jídelníčky</h2>
@@ -61,5 +78,6 @@ h3{margin:30px 0 8px;font-size:15px;color:var(--mut);font-weight:600;text-transf
 try{var d=localStorage.getItem('obedy-bk-day');var el=document.getElementById('bkO');
   if(d&&el)el.innerHTML='Poslední záloha do složky <b>data\\obedy</b>: '+d}catch(e){}
 </script>
+<script src="spolecne/objednat.js"></script>
 </body>
 </html>
