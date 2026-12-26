@@ -6,13 +6,19 @@
   'use strict';
 
   /* ---------- NASTAVENÍ: hlídaná jídla a výchozí čas oznámení ---------- */
+  // „bramborový knedlík“, „br. knedlík“, „bramb.knedlík“, „bramborový + kynutý knedlík“; ne „knedlík“ vedle „brambory“
+  function bramKnedl(n) { return /(^|[^\p{L}])br(am\p{L}*)?\.?\s*(\+\s*\p{L}+\s+)?knedl/u.test(n); }
   var JIDLA = [
     // „Ovocné knedlíky“, „Kynuté ovocné knedlíky s tvarohem“, „Švestkové knedlíky“… ne kynutý knedlík jako příloha
     { id: 'knedliky', test: function (n) { return /knedl/.test(n) && /ovocn|švestk|meruň|jahod|borův|třešň|višň|malin|povidl/.test(n); } },
     { id: 'buchticky', test: function (n) { return /buchtič/.test(n); } },
     // „Marinovaná žebírka“, „Vepřová žebra“, „vepřových žeber“… hovězí ne
-    { id: 'zebra', test: function (n) { return /(^|[^\p{L}])žeb(ra|er|r[uůy]|írk|írek)/u.test(n) && !/hověz/.test(n); } }
+    { id: 'zebra', test: function (n) { return /(^|[^\p{L}])žeb(ra|er|r[uůy]|írk|írek)/u.test(n) && !/hověz/.test(n); } },
+    // „Plněné bramborové knedlíky“, „Bramborové knedlíky plněné uzeným masem“, „Plněné knedlíky“… ne plněný lusk s knedlíkem
+    { id: 'plnene', test: function (n) { return (bramKnedl(n) && /plněn/.test(n)) || /plněn\p{L}*\s+knedl|knedl\p{L}*\s+plněn/u.test(n); } },
+    { id: 'bramborove', test: bramKnedl } // i jako příloha
   ];
+  var HLIDA = 'ovocné ani bramborové knedlíky, buchtičky ani žebra';
   var DNI_PREDEM = 7, HODINA = 7; // každé ráno od týdne předem do dne před jídlem
 
   var CACHE = 'mae_objednat', CFG = 'mae_objednat_cfg', DONE = 'mae_objednano'; // bez „maestro_“, ať se nemíchají do dat programu
@@ -137,7 +143,7 @@
     }
     group('Ještě tento týden', now);
     group('Příští týden (' + dm(mon) + ' – ' + dm(end) + ')', next);
-    if (!next.length && miss.length < 7) c.appendChild(el('p', '', (hit ? '' : '✔ ') + 'Příští týden (' + dm(mon) + ' – ' + dm(end) + ') nejsou v jídelníčku ovocné knedlíky, buchtičky ani žebra.'));
+    if (!next.length && miss.length < 7) c.appendChild(el('p', '', (hit ? '' : '✔ ') + 'Příští týden (' + dm(mon) + ' – ' + dm(end) + ') nejsou v jídelníčku ' + HLIDA + '.'));
     if (miss.length) c.appendChild(el('p', 'w', miss.length === 7 ? '⚠ Jídelníček na příští týden tu zatím není, nejde tedy zkontrolovat, co objednat.' : '⚠ V jídelníčku na příští týden chybí: ' + miss.map(dm).join(', ')));
     if (note) c.appendChild(el('p', 'w', note));
     if (LN()) c.appendChild(cfgRow());
