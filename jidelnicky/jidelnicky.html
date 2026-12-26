@@ -78,6 +78,75 @@ button.pri2{background:var(--acc)!important;color:#fff!important;border-color:va
 #jTbl tr:not(:first-child):hover{background:#e6e6e6}#jTbl tr:not(:first-child):hover button{background:#fff}
 .hd1{border-top:1px solid #eee;padding:5px 0}.hd1 b{display:block}.hd1.we{background:#f0f0f0}.hd1.we b{color:#c00}.hd1 .pr{float:right}
 </style>
+<style>
+/* ===== mobilní zobrazení jídelníčku na výšku (úzká obrazovka): celý měsíc nahoře, den a úprava jídla ve spodním panelu ===== */
+#mob,#mobSheet{display:none}
+@media (max-width:820px){
+body.mob-cal #view1{display:block}
+body.mob-cal #monList,body.mob-cal #v1main,body.mob-cal #subbar{display:none!important}
+body.mob-cal main{padding:0!important}
+body.mob-cal>div.noprint[title^="Data jsou"]{display:none!important}
+body.mob-cal header.top{padding:4px 10px!important;gap:0 8px!important;flex-wrap:wrap}
+body.mob-cal header.top h1{width:26px!important;flex:none;overflow:hidden;white-space:nowrap;font-size:18px!important}
+body.mob-cal header.top .nav{flex:1 1 0;min-width:0;width:auto!important;display:flex;flex-wrap:nowrap!important;gap:14px!important;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+body.mob-cal header.top .nav a{margin:0;padding:9px 0;flex:none}
+body.mob-cal header.top>span.noprint{white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;font-size:11px!important;padding:1px 8px!important;border-width:1px!important;width:100%;order:9;margin:0 0 3px!important;text-align:center}
+body.mob-cal #mob{display:flex;flex-direction:column;height:calc(100vh - var(--hh,0px));height:calc(100dvh - var(--hh,0px));background:#fff;font-size:15px}
+#mob button,#mobSheet button{min-height:0;border:0;background:none;color:#1f2326;font:inherit;font-weight:400;border-radius:0;padding:0;margin:0}
+#mob .mh{flex:none;display:flex;align-items:center;justify-content:space-between;background:#f4e9e4;padding:2px 4px}
+#mob .mh .ar{width:48px;height:46px;font-size:28px;line-height:1;color:#9b2d20}
+#mob .mh .ti{flex:1;min-width:0;height:46px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#mob .ti b{font-size:18px;line-height:22px;color:#7d2318}#mob .ti small{font-size:12.5px;line-height:16px;color:#55514e;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mob .mt{flex:none;display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #d9dcde}
+#mob .mt button{height:42px;font-weight:600;color:#5a6166}#mob .mt button.on{color:#9b2d20;box-shadow:inset 0 -3px 0 #9b2d20}
+#mob .mb1{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column}
+#mob .wd{flex:none;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:3px 3px 2px;font-size:12px;line-height:15px;text-align:center;color:#5a6166}
+#mob .cg{flex:1 1 0;min-height:calc(var(--r,5)*92px);display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:2px;padding:0 3px 3px}
+#mob .cg button{min-width:0;padding:2px 1px;border-radius:5px;background:#f3f5f6;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:2px;overflow:hidden;text-align:left}
+#mob .cg button.we{background:#e2e6e8}#mob .cg button.td{box-shadow:inset 0 0 0 2px #9b2d20}
+#mob .cn{flex:none;display:flex;justify-content:space-between;padding:0 3px;font-size:13px;line-height:15px;font-weight:700}
+#mob .we .cn,#mob .lr.we .ln{color:#b3130c}#mob .cn i{font-style:normal;color:#a33a00}
+#mob .cd{flex:none;padding:0 2px;border-radius:3px}
+#mob .cd span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:break-word;font-family:"Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif;font-size:11.5px;line-height:12.5px}
+#mob .cd.k2 span{-webkit-line-clamp:2}
+#mob .cg .s .cd span{-webkit-line-clamp:2}#mob .cg .xs .cd.k2 span{-webkit-line-clamp:1}
+#mob .lr{flex:none;width:100%;display:flex;gap:10px;padding:8px 12px;border-bottom:1px solid #d9dcde;text-align:left}
+#mob .lr.we{background:#eceff0}
+#mob .ln{flex:none;width:34px;text-align:center;font-size:13px}#mob .ln b{display:block;font-size:20px;line-height:22px}
+#mob .lt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:14px;line-height:1.3}
+#mob .lt .so{color:#5a6166}#mob .lt .wa{color:#8a3b00}
+#mob .li{display:flex;gap:7px}#mob .li i{flex:none;width:18px;height:18px;border-radius:4px;font-style:normal;font-size:12px;line-height:18px;font-weight:700;text-align:center}
+#mob .em{padding:28px 20px;text-align:center;color:#55514e}
+#mob .ft{flex:none;display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:6px;padding:7px 8px;padding-bottom:max(8px,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));border-top:1px solid #d9dcde}
+#mob .ft button{height:46px;border-radius:8px;background:#eceeef;font-size:14px;font-weight:600}
+#mob .ft button.go,#mobSheet button.go{background:#9b2d20;color:#fff}
+#mob button:disabled,#mobSheet button:disabled{opacity:.4}
+body.mob-cal #mobSheet.on{display:flex;flex-direction:column;justify-content:flex-end;position:fixed;inset:0;z-index:55;background:rgba(20,24,27,.5)}
+#mobSheet .sh{background:#fff;border-radius:16px 16px 0 0;max-height:92%;overflow-y:auto;padding:10px 14px;padding-bottom:max(16px,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));font-size:16px}
+#mobSheet h2{margin:0;font-size:18px;font-weight:600;text-align:center}
+#mobSheet .sd{display:flex;align-items:center;justify-content:space-between}#mobSheet .sd button{width:48px;height:46px;font-size:27px;color:#9b2d20}
+#mobSheet .wn{background:#fff0d6;color:#7a3d00;border-radius:8px;padding:7px 12px;font-size:14px;margin:0 0 8px}
+#mobSheet .dr1{width:100%;min-height:52px;display:flex;align-items:center;gap:10px;padding:6px 4px;border-bottom:1px solid #e6e8ea;text-align:left}
+#mobSheet .dr1 i{flex:none;width:26px;height:26px;border-radius:6px;font-style:normal;font-size:14px;line-height:26px;font-weight:700;text-align:center;background:#e2e5e7}
+#mobSheet .dr1 span{flex:1;min-width:0;line-height:1.25}#mobSheet .dr1 small{display:block;color:#5a6166;font-size:13px}#mobSheet .dr1 b{flex:none;font-weight:600}
+#mobSheet label.cl{display:flex;align-items:center;gap:10px;min-height:48px}
+#mobSheet label.cl input{width:22px;height:22px;min-height:0}
+#mobSheet button.big{width:100%;height:50px;border-radius:8px;font-weight:600;margin-top:8px}
+#mobSheet button.sec{background:#eceeef;height:48px;border-radius:8px;font-weight:600;font-size:15px}
+#mobSheet .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+#mobSheet .fl{display:block;color:#5a6166;font-size:14px;margin-top:12px}
+#mobSheet textarea,#mobSheet .fl input{display:block;width:100%;margin-top:4px;border:1px solid #8a9297;border-radius:8px;padding:10px 12px;font:inherit;font-size:17px;line-height:1.3;color:#1f2326;resize:none;background:#fff}
+#mobSheet .fl input.pc{width:120px}
+#mobSheet .mi{width:100%;min-height:48px;border-bottom:1px solid #e6e8ea;text-align:left;font-size:16px}
+#mobSheet .mi.on{font-weight:700;color:#9b2d20}
+#mobSheet .mg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:4px 0 10px}#mobSheet .mg button{height:46px;border-radius:8px;background:#eceeef;font-size:15px}#mobSheet .mg button.on{background:#9b2d20;color:#fff}
+#mobSheet h4{margin:8px 0 2px;color:#55514e}
+#mobSheet .pp{overflow-x:auto;margin:8px 0}#mobSheet .pp .pv{width:900px}
+body.mob-cal #sug{z-index:96;max-height:38vh}
+body.mob-cal #sug div{padding:11px 12px;font-size:15px}
+}
+@media print{#mob,#mobSheet{display:none!important}}
+</style>
 </head>
 <body>
 <div id="topwrap" style="position:sticky;top:0;z-index:50"><header class="top">
@@ -94,7 +163,7 @@ button.pri2{background:var(--acc)!important;color:#fff!important;border-color:va
    <div class="pvcol"><div class="row2"><b>Náhled (A4 jako papír)</b><span style="flex:1"></span><button id="hPrint" class="pri2">🖨️ Tisknout</button><button id="hEdit">✏️ Otevřít k úpravě</button></div>
     <div id="hPv" class="pv"><div id="hPvIn" class="pvin"></div></div><div id="hInfo" class="mu"></div></div></div>
  </div>
- <div id="view1" style="display:none"><aside id="monList"></aside><div id="v1main">
+ <div id="view1" style="display:none"><div id="mob"></div><aside id="monList"></aside><div id="v1main">
   <div class="card vbar"><div class="row2">
    <b>Měsíc:</b><select id="mon"></select><input id="yr" type="number" style="width:84px">
    <b>Varianta:</b><select id="varSel"></select>
@@ -126,6 +195,7 @@ button.pri2{background:var(--acc)!important;color:#fff!important;border-color:va
    Minimální odstup stejné polévky ve všední den (dní): <input type="number" id="cfgSoup" min="0" max="60" style="width:70px"></p></div>
  </div>
 </main>
+<div id="mobSheet"></div>
 <div id="sug"></div>
 <div id="modal"><div class="mbox"><h2>Poměr masa v hlavních jídlech (A, B)</h2>
  <p class="mu">Předvyplněno podle průměru z historie. Změníte-li jedno číslo, ostatní se upraví tak, aby celkem bylo vždy 100 %. Třetí položka (C – salát nebo sladké) se tím neovlivňuje.</p>
@@ -1375,6 +1445,111 @@ document.getElementById('monList').addEventListener('click',e=>{const a=e.target
 const _refreshVarUI=refreshVarUI;refreshVarUI=function(){_refreshVarUI();renderMonList()};
 applyHash();
 
+</script>
+
+<script type="text/x-maestro">
+/* ================= mobilní zobrazení na výšku =================
+   Kreslí jen jiný pohled na stejný měsíc (cur). Každá změna jde přes původní ovládací prvky v #days a tlačítka nahoře,
+   takže pravidla, kroky zpět, ukládání i cloud fungují stejně jako na počítači. */
+(function(){
+const mq=matchMedia('(max-width:820px)'),$m=document.getElementById('mob'),$s=document.getElementById('mobSheet'),el=id=>document.getElementById(id);
+const native=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()); // v aplikaci se tisknout nedá, místo tisku je náhled
+let tab='tN',view='cal',S=null,di=0,ii=-1,pend=0; // S = otevřený panel: day | edit | more | months | var | paper; ii -1 = polévka
+const isMob=()=>mq.matches&&tab=='tN';
+const LIGHT={kuřecí:'#ffd899',krůtí:'#ffe9c4',vepřové:'#f7c3d6',hovězí:'#f0a49b',mleté:'#dcc0ae',ryba:'#b9d9f5',bezmasé:'#cfe3b4'};
+const VOW='aeiouyáéěíóúůý';
+const shy=w=>{if(w.length<8)return w;for(let i=Math.ceil(w.length/2);i<w.length-2;i++)if(VOW.includes(w[i-1].toLowerCase())&&!VOW.includes(w[i].toLowerCase()))return w.slice(0,i)+'\u00ad'+w.slice(i);return w};
+const short=n=>String(n||'').split(',')[0].trim().split(/\s+/).map(shy).join(' ');
+const soupN=d=>d.soup?(typeof d.soup=='string'?d.soup:d.soup.n||''):'';
+const colr=i=>slotOf(i.g,i.n)=='hlavní'?(LIGHT[meatOf(i.n)]||'#e2e5e7'):'#dfe8ee';
+const red=d=>isWE(d.date)||!!holiday(d.date);
+const Mn=m=>MN[m][0].toUpperCase()+MN[m].slice(1);
+const vCur=()=>cur&&cur.vid?(store[cur.ym]||[]).find(v=>v.id===cur.vid):null;
+function draw(){pend=0;document.body.classList.toggle('mob-cal',isMob());if(!isMob())return;
+ const [y,m]=ymSel().split('-').map(Number),v=vCur(),W=cur?cur.days.map(check):[],nw=W.reduce((a,w)=>a+w.length,0);
+ const st=!cur?'zatím není':!v?'původní z Wordu':(v.final?(finalChanged(v)?'⚠ finální přepsaná':'★ finální'):'rozpracováno')+((store[cur.ym]||[]).length>1?' · '+v.name:'');
+ const top=$m.querySelector('.mb1'),keep=top&&top.dataset.k==view+ymSel()?top.scrollTop:0;
+ let b='';
+ if(!cur)b='<div class="em">Tento měsíc ještě nemá jídelníček.<br>Klepněte dole na <b>Vygenerovat</b>.</div>';
+ else if(view=='cal'){const today=iso(new Date()),off=(new Date(y,m-1,1).getDay()+6)%7;
+  b='<div class="wd">'+['Po','Út','St','Čt','Pá','So','Ne'].map(x=>'<span>'+x+'</span>').join('')+'</div><div class="cg" style="--r:'+Math.ceil((off+new Date(y,m,0).getDate())/7)+'">'+cur.days.map((d,i)=>{const n=pd(d.date).getDate(),p=off+n-1;
+   return'<button data-m="day" data-i="'+i+'" class="'+(red(d)?'we ':'')+(d.date==today?'td':'')+'" style="grid-column:'+(p%7+1)+';grid-row:'+((p/7|0)+1)+'" aria-label="'+esc(dayLabel(d)+': '+(d.closed?'zavřeno':d.items.map(x=>x.n).join('; ')))+'"><span class="cn"><span>'+n+'</span><i>'+(W[i].length?'!':'')+'</i></span>'+
+   (d.closed?'<span class="cd"><span>zavřeno</span></span>':d.items.map((x,k)=>'<span class="cd k'+k+'" style="background:'+colr(x)+'"><span>'+esc(short(x.n))+'</span></span>').join(''))+'</button>'}).join('')+'</div>'}
+ else b='<div style="flex:none;padding:0 8px">'+(FAVMSG.length?'<div class="msg">⭐ Oblíbená jídla, která se nepodařilo vložit bez porušení pravidel: '+FAVMSG.map(esc).join(', ')+'</div>':'')+monthStrip()+'</div>'+cur.days.map((d,i)=>'<button class="lr'+(red(d)?' we':'')+'" data-m="day" data-i="'+i+'"><span class="ln"><b>'+pd(d.date).getDate()+'</b>'+DN[pd(d.date).getDay()].slice(0,2)+'</span><span class="lt">'+
+  (d.closed?'<span>Zavřeno</span>':'<span class="so">'+esc(soupN(d))+'</span>'+d.items.map((x,k)=>'<span class="li"><i style="background:'+colr(x)+'">'+('ABCDEF'[k]||'')+'</i><span>'+esc(x.n)+'</span></span>').join(''))+W[i].map(w=>'<span class="wa">⚠ '+esc(w)+'</span>').join('')+'</span></button>').join('');
+ $m.innerHTML='<div class="mh"><button class="ar" data-m="prev" aria-label="Předchozí měsíc">‹</button><button class="ti" data-m="months" aria-label="Vybrat měsíc"><b>'+Mn(m-1)+' '+y+' ▾</b><small>'+esc(st+(nw?' · upozornění: '+nw:''))+'</small></button><button class="ar" data-m="next" aria-label="Další měsíc">›</button></div>'+
+  '<div class="mt"><button data-m="cal" class="'+(view=='cal'?'on':'')+'">Kalendář</button><button data-m="list" class="'+(view=='list'?'on':'')+'">Všechna jídla</button></div><div class="mb1" data-k="'+view+ymSel()+'">'+b+'</div>'+
+  '<div class="ft"><button data-m="gen">Vygenerovat</button><button data-m="save" class="go"'+(cur?'':' disabled')+'>Uložit</button><button data-m="'+(native?'paper':'print')+'"'+(cur?'':' disabled')+'>'+(native?'Náhled':'Tisk')+'</button><button data-m="more">Více</button></div>';
+ $m.querySelector('.mb1').scrollTop=keep;fit();sheet()}
+function fit(){const L=[...$m.querySelectorAll('.cg button')],over=b=>b.scrollHeight>b.clientHeight+1;L.forEach(b=>b.classList.remove('s','xs'));const a=L.filter(over);a.forEach(b=>b.classList.add('s'));a.filter(over).forEach(b=>b.classList.add('xs'))} // co se do dne nevejde, zkrátí se jen u toho dne
+function later(){if(!pend)pend=setTimeout(draw,0)}
+const q=a=>document.querySelector('#days [data-di="'+di+'"]'+a),fld=f=>q(ii<0?'[data-f="soup"]':'[data-ii="'+ii+'"][data-f="'+f+'"]'),act=a=>q(ii<0?'[data-act="'+a+'s"]':'[data-ii="'+ii+'"][data-act="'+a+'"]');
+function sheet(){const on=!!S&&(cur||S=='more'||S=='months');$s.classList.toggle('on',on);if(!on){$s.innerHTML='';$s.dataset.k='';return}
+ const d=cur&&cur.days[di];let h='';
+ if(S=='day'){if(!d)return;h='<div class="sd"><button data-m="dprev" aria-label="Předchozí den"'+(di?'':' disabled')+'>‹</button><h2>'+esc(dayLabel(d).replace(/ \d{4}$/,'')+(holiday(d.date)?' (svátek)':''))+'</h2><button data-m="dnext" aria-label="Další den"'+(di<cur.days.length-1?'':' disabled')+'>›</button></div>'+check(d).map(w=>'<div class="wn">⚠ '+esc(w)+'</div>').join('')+
+   (d.closed?'':'<button class="dr1" data-m="edit" data-i="-1"><i>P</i><span>'+(esc(soupN(d))||'(bez polévky)')+(d.soup&&d.soup.lock?'<small>zamčeno</small>':'')+'</span></button>'+d.items.map((x,k)=>'<button class="dr1" data-m="edit" data-i="'+k+'"><i style="background:'+colr(x)+'">'+('ABCDEF'[k]||'')+'</i><span>'+(esc(x.n)||'(prázdné)')+(x.lock?'<small>zamčeno</small>':'')+'</span><b>'+(x.p??'–')+' Kč</b></button>').join(''))+
+   '<label class="cl"><input type="checkbox" data-m="closed"'+(d.closed?' checked':'')+'> Zavřeno</label><button class="big go" data-m="close">Zpět na měsíc</button>'}
+ else if(S=='edit'){const it=ii<0?d.soup:d.items[ii];if(d.closed||(ii>=0&&!it)){S='day';return sheet()}
+  const n=ii<0?soupN(d):it.n,lock=!!(it&&it.lock),k='edit'+di+'/'+ii;
+  if($s.dataset.k!=k){h='<h2>'+(ii<0?'Polévka':'Jídlo '+('ABCDEF'[ii]||''))+'</h2><div style="text-align:center;color:#5a6166;font-size:14px">'+esc(dayLabel(d))+'</div><label class="fl">Název<textarea rows="2" id="mobN" data-di="'+di+'" '+(ii<0?'data-f="soup"':'data-ii="'+ii+'" data-f="n"')+'></textarea></label>'+(ii<0?'':'<label class="fl">Cena v Kč<input class="pc" id="mobP" type="number" inputmode="numeric"></label>')+
+    '<div class="g2"><button class="sec" data-m="swap">Vybrat jiné</button><button class="sec" data-m="lock" id="mobL"></button></div><button class="big go" data-m="back">Hotovo</button>';$s.innerHTML='<div class="sh" role="dialog" aria-modal="true">'+h+'</div>';$s.dataset.k=k}
+  /* jen doplnit hodnoty: panel se při ukládání nesmí překreslit pod prstem */
+  const N=el('mobN'),P=el('mobP');if(document.activeElement!==N)N.value=n||'';if(P&&document.activeElement!==P)P.value=it.p??'';el('mobL').textContent=lock?'Odemknout':'Zamknout';return}
+ else if(S=='more'){const I=[];const add=(t,m,ok)=>I.push('<button class="mi" data-m="'+m+'"'+(ok===false?' disabled':'')+'>'+t+'</button>'),b=id=>!el(id).disabled;
+  add('Zpět o krok','c:bUndo',UNDO.length>0);add('Znovu','c:bRedo',REDO.length>0);add('Varianty měsíce a název','var',!!cur);add(el('bFinal').textContent.replace('★ ',''),'c:bFinal',b('bFinal')&&!!cur);
+  if(el('bRevert').style.display!='none')add('Vrátit na finální','c:bRevert');add('Poměr masa','c:bRules');add('Uložené verze','c:bVers',!!cur);if(!native)add('Náhled na papíře','paper',!!cur);add('Uložit jako Word','c:bWord',!!cur);add('Přehled minulých let','hist');add('Seznam jídel a pravidla','jidla');add('Smazat variantu','c:bDel',b('bDel')&&!!cur);
+  h=I.join('')+'<button class="big go" data-m="close">Zavřít</button>'}
+ else if(S=='months'){const set=new Set(Object.keys(store).filter(k=>(store[k]||[]).length));HIST.forEach(x=>set.add(x.date.slice(0,7)));const Y={};[...set].sort().forEach(k=>(Y[k.slice(0,4)]=Y[k.slice(0,4)]||[]).push(k));
+  h='<h2>Vybrat měsíc</h2>'+Object.keys(Y).sort().reverse().map(y=>'<h4>'+y+'</h4><div class="mg">'+Y[y].map(k=>'<button data-m="ym" data-i="'+k+'" class="'+(k==ymSel()?'on':'')+'">'+Mn(+k.slice(5)-1)+'</button>').join('')+'</div>').join('')+'<button class="big go" data-m="close">Zavřít</button>'}
+ else if(S=='var'){const v=vCur();h='<h2>Varianty měsíce</h2>'+[...varSel.options].map(o=>'<button class="mi'+(o.value===varSel.value?' on':'')+'" data-m="vsel" data-i="'+esc(o.value)+'">'+esc(o.text)+'</button>').join('')+(v?'<label class="fl">Název této varianty<input id="mobV" type="text" value="'+esc(v.name)+'"></label>':'')+'<div class="g2"><button class="sec" data-m="newvar">Nová varianta</button><button class="sec" data-m="close">Hotovo</button></div>'}
+ else if(S=='paper'){$s.innerHTML='<div class="sh" role="dialog" aria-modal="true"><h2>Náhled na papíře</h2><div class="pp"><div class="pv" id="mobPv"><div class="pvin" id="mobPi"></div></div></div><button class="big go" data-m="close">Zavřít</button></div>';$s.dataset.k=S;showPreview(el('mobPv'),el('mobPi'),sheets(cur.days,cur.ym,+(localStorage.getItem('maestro_tiskver')||2)));return}
+ const o=$s.firstElementChild,sc=o&&$s.dataset.k==S+di?o.scrollTop:0;$s.innerHTML='<div class="sh" role="dialog" aria-modal="true">'+h+'</div>';$s.dataset.k=S+di;$s.firstElementChild.scrollTop=sc}
+/* tlačítko Zpět v telefonu zavře nejdřív panel */
+function open(s){if(!S)history.pushState({mob:1},'');S=s;sheet()}
+function close(){if(!S)return;commit();S=null;sugHide();sheet();if(history.state&&history.state.mob)history.back()}
+function commit(){const a=document.activeElement;if(a&&$s.contains(a))a.blur()}
+window.addEventListener('popstate',()=>{if(!S)return;commit();sugHide();if(S=='edit'){S='day';history.pushState({mob:1},'')}else S=null;sheet()});
+function goYm(y,m){yr.value=y;monSel.value=m;loadMonth();later()}
+function click(e){const b=e.target.closest('[data-m]');if(!b){if(e.target===$s)close();return}if(b.disabled)return;const m=b.dataset.m,i=b.dataset.i;
+ if(m=='day'){di=+i;open('day')}
+ else if(m=='dprev'||m=='dnext'){di=Math.max(0,Math.min(cur.days.length-1,di+(m=='dnext'?1:-1)));sheet()}
+ else if(m=='edit'){ii=+i;S='edit';sheet()}
+ else if(m=='back'){commit();sugHide();S='day';sheet()}
+ else if(m=='swap'){commit();act('r').click()}
+ else if(m=='lock'){commit();act('l').click()}
+ else if(m=='close')close();
+ else if(m=='prev'||m=='next'){const t=new Date(+yr.value,+monSel.value+(m=='next'?1:-1),1);goYm(t.getFullYear(),t.getMonth())}
+ else if(m=='cal'||m=='list'){view=m;draw()}
+ else if(m=='more'||m=='months'||m=='var'||m=='paper')open(m);
+ else if(m=='gen'){varName.value=cur&&cur.name?cur.name:defaultName(ymSel());el('bGen').click()}
+ else if(m=='save')el('bSave').click();
+ else if(m=='print')el('bPrint').click();
+ else if(m=='ym'){close();goYm(+i.slice(0,4),+i.slice(5)-1)}
+ else if(m=='vsel'){varSel.value=i;varSel.onchange();later()}
+ else if(m=='newvar'){const L=(store[cur.ym]||[]).map(v=>v.name);let k=L.length+1,n;do n=defaultName(cur.ym)+' – '+k++;while(L.includes(n));close();varName.value=n;el('bGen').click()}
+ else if(m=='hist'){close();showTab('tH')}
+ else if(m=='jidla'){close();showTab('tJ')}
+ else if(m.startsWith('c:')){close();el(m.slice(2)).click();later()}}
+$m.addEventListener('click',click);$s.addEventListener('click',click);
+$s.addEventListener('change',e=>{const t=e.target;
+ if(t.dataset.m=='closed'){q('[data-act="cl"]').click();return}
+ if(t.id=='mobV'){varName.value=t.value;varName.onchange();later();return}
+ const f=t.id=='mobN'?fld('n'):t.id=='mobP'?fld('p'):null;if(!f)return;const v=t.value.replace(/\s*\n\s*/g,' ').trim();if(f.value===v)return;f.value=v;f.dispatchEvent(new Event('change',{bubbles:true}))});
+$s.addEventListener('input',e=>{const t=e.target;if(t.id!='mobN')return;sugUpdate(t);if(sug.style.display!='block')return;const r=t.getBoundingClientRect(),h=sug.offsetHeight;sug.style.minWidth=r.width+'px';sug.style.maxWidth=r.width+'px';if(r.bottom+h+8>innerHeight)sug.style.top=Math.max(6,r.top-h-4)+'px'});
+$s.addEventListener('keydown',e=>{if(e.key=='Enter'&&(e.target.id=='mobN'||e.target.id=='mobP')){e.preventDefault();sugHide();e.target.blur()}});
+$s.addEventListener('focusout',()=>setTimeout(sugHide,150));
+/* posouvání uvnitř našeptávače ho nesmí zavřít */
+window.removeEventListener('scroll',sugHide,true);window.addEventListener('scroll',e=>{if(e.target!==sug)sugHide()},true);
+const r0=render;render=function(){r0();later()};
+const v0=refreshVarUI;refreshVarUI=function(){v0();later()};
+const n0=nPreview;nPreview=function(){if(!isMob())n0()};
+const t0=showTab;showTab=function(id){tab=id;if(S)close();document.body.classList.toggle('mob-cal',isMob());t0(id);setHH();draw()};
+TABS.forEach(([t])=>{if(el(t).classList.contains('on'))tab=t});
+mq.addEventListener('change',()=>{if(S)close();draw();setHH();nPreview()});
+window.addEventListener('resize',()=>{if(isMob())fit()});
+if(window.ResizeObserver)new ResizeObserver(()=>{setHH();if(isMob())fit()}).observe(el('topwrap'));
+draw();setHH();fit();
+})();
 </script>
 </body>
 </html>
