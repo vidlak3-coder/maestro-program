@@ -1,0 +1,34 @@
+/* Maestro – společné horní menu (stejné na všech stránkách) a levé menu v nastavení. */
+.mnav.mnav{--mc:#9b2d20;background:var(--mc);color:#fff;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:6px 8px!important;padding:9px 20px!important;font:15px/1.3 "Segoe UI",Inter,Arial,sans-serif}
+.mnav.g{--mc:#00463c}
+.mnav.mnav h1{margin:0 14px 0 0;width:auto!important;font:600 20px/1.3 "Segoe UI",Inter,Arial,sans-serif!important;letter-spacing:.3px;white-space:nowrap}
+.mnav.mnav h1 a{color:#fff;text-decoration:none;opacity:1;font-size:inherit;margin:0;padding:0}
+.mnav.mnav .nav{display:flex;flex-wrap:nowrap!important;gap:4px!important;width:auto!important;font-size:15px}
+.mnav.mnav .nav a{margin:0;padding:8px 15px;border-radius:8px;border:0;color:#fff;font-size:15px;font-weight:600;text-decoration:none;opacity:1;white-space:nowrap}
+.mnav.mnav .nav a:hover{background:#ffffff26;text-decoration:none}
+.mnav.mnav .nav a.cur,.mnav.mnav .nav a.cur:hover{background:#fff;color:var(--mc);border:0}
+.mnav.mnav .nav a:focus-visible,.mnav .cst:focus-visible{outline:3px solid #ffd35a;outline-offset:1px}
+/* stav cloudu vpravo */
+.mnav.mnav .cst{margin:0 0 0 auto!important;order:0;width:auto!important;min-height:0;border:0;border-radius:14px;padding:4px 10px!important;background:none;color:#fff;font:14px/1.3 "Segoe UI",Inter,Arial,sans-serif!important;white-space:nowrap!important;cursor:pointer;text-align:right}
+.mnav.mnav .cst:hover{background:#ffffff26}
+.mnav.mnav .cst.warn{background:#fff0c2;color:#6b4a00;font-weight:600!important}
+.mnav.mnav .cst.bad{background:#fff;color:#b00020;font-weight:600!important}
+@media(max-width:820px){
+.mnav.mnav{padding:7px 8px 8px!important;padding-top:calc(7px + env(safe-area-inset-top))!important;gap:6px 4px!important}
+.mnav.mnav h1{margin:0 0 0 4px;font-size:18px!important}
+.mnav.mnav .cst{font-size:12px!important;white-space:normal!important;max-width:60vw}
+.mnav.mnav .nav{order:5;flex:1 0 100%;width:100%!important;gap:2px!important}
+.mnav.mnav .nav a{flex:1 1 auto;text-align:center;padding:9px 4px;font-size:14px}
+}
+/* nastavení: vlevo oddíly, vpravo obsah */
+.sset{max-width:1100px;margin:18px auto;display:grid;grid-template-columns:210px minmax(0,1fr);gap:20px;align-items:start}
+.sset .snav{display:grid;gap:4px}
+.sset .snav a{padding:11px 14px;border-radius:8px;border:1px solid transparent;font-weight:600;color:#555;text-decoration:none}
+.sset .snav a:hover{background:#efe7e2}
+.sset .snav a.on{background:#fff;color:#9b2d20;border-color:#ddd}
+@media(max-width:820px){
+.sset{grid-template-columns:minmax(0,1fr);gap:8px;margin:8px 0}
+.sset .snav{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:4px}
+.sset .snav a{flex:1 1 auto;text-align:center;padding:10px 8px;background:#efe7e2;font-size:14px}
+}
+@media print{.mnav.mnav{display:none!important}}

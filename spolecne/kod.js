@@ -23,10 +23,28 @@ let saved={}; // 'YYYY-MM' -> dny finální varianty (jen ty se počítají)
 function rebuildSaved(){saved={};for(const ym in store){const f=(store[ym]||[]).find(v=>v.final);if(f)saved[ym]=f.finalDays||f.days}}
 function saveStore(){localStorage.setItem('maestro_v2',JSON.stringify(store));rebuildSaved()}
 rebuildSaved();
+/* jídelníčky se změnily na jiném zařízení nebo v jiné záložce (spolecne/boot.js) */
+window.addEventListener('maestro-remote',e=>{if(e.detail.keys.includes('maestro_v2')){try{store=JSON.parse(localStorage.getItem('maestro_v2')||'{}')}catch(_){return}rebuildSaved()}});
+/* Použít změněný finální jídelníček všude: zmrazí nový obsah a opraví už uložená denní menu.
+   V denním menu se mění jen polévka a jídla, která byla převzatá z jídelníčku; ručně přepsaná jídla a D, E zůstanou. Vrací počet upravených dnů. */
+function useFinal(ym,vid){const old=(store[ym]||[]).find(v=>v.final),od={};((old&&(old.finalDays||old.days))||[]).forEach(d=>od[d.date]=d);
+ setFinal(ym,vid);const v=(store[ym]||[]).find(x=>x.id===vid);if(!v)return 0;
+ let DD;try{DD=JSON.parse(localStorage.getItem('maestro_daily')||'{}')}catch(_){return 0}
+ const sn=d=>d&&!d.closed&&d.soup?(typeof d.soup=='string'?d.soup:d.soup.n||''):'',T=x=>String(x??'').trim(),today=iso(new Date());let n=0;
+ for(const d of v.finalDays){const o=od[d.date],m=DD[d.date];if(!o||!m||d.date<today||JSON.stringify(o)===JSON.stringify(d))continue;let ch=false;
+  if(T(m.soup)===T(sn(o))&&T(sn(o))!==T(sn(d))){m.soup=sn(d);ch=true}
+  const oi=o.closed?[]:o.items||[],di=d.closed?[]:d.items||[];m.rows=m.rows||[];
+  for(let i=0;i<Math.max(oi.length,di.length);i++){const a=oi[i],b=di[i],r=m.rows[i];if(r?T(r.n)!==T(a&&a.n):!!a)continue;
+   const nr={n:b?b.n:'',g:b&&b.g||'',p:b&&b.p||''};
+   if(r&&a){if(T(r.g)!==T(a.g))nr.g=r.g;if(T(r.p)!==T(a.p))nr.p=r.p}
+   if(!r||T(r.n)!==T(nr.n)||T(r.g)!==T(nr.g)||T(r.p)!==T(nr.p)){m.rows[i]=nr;ch=true}}
+  if(ch)n++}
+ if(n)localStorage.setItem('maestro_daily',JSON.stringify(DD));return n}
 function newVid(){return 'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
 /* finální = „zmrazený“ obsah v okamžiku označení (finalDays). Další úpravy varianty finální verzi nepřepíšou, jen se ukáže upozornění. */
 function setFinal(ym,vid){(store[ym]||[]).forEach(v=>{v.final=(v.id===vid);if(v.final)v.finalDays=JSON.parse(JSON.stringify(v.days));else delete v.finalDays});saveStore()}
-function finalChanged(v){return !!(v&&v.final&&v.finalDays&&JSON.stringify(v.days)!==JSON.stringify(v.finalDays))}
+function dayKey(d){const s=d.soup;return JSON.stringify([d.date,!!d.closed,(s&&typeof s=='object'?s.n:s)||'',(d.items||[]).map(i=>[i.n||'',String(i.g??''),String(i.p??'')])])} // co je v jídelníčku vidět; zámky se nepočítají
+function finalChanged(v){return !!(v&&v.final&&v.finalDays&&v.days.map(dayKey).join()!==v.finalDays.map(dayKey).join())}
 function revertFinal(ym,vid){const v=(store[ym]||[]).find(x=>x.id===vid);if(!v||!v.finalDays)return false;v.days=JSON.parse(JSON.stringify(v.finalDays));v.ts=Date.now();saveStore();return true}
 function defaultName(ym){const [y,m]=ym.split('-').map(Number);return MN[m-1]+' '+y+' – '+(((store[ym]||[]).length)+1)}
 const cfg=Object.assign({gap:14,soupGap:14},JSON.parse(localStorage.getItem('maestro_cfg')||'{}'));

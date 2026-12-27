@@ -51,6 +51,19 @@ input,select{border:1px solid var(--line);background:var(--bg);border-radius:8px
 .sync i{width:9px;height:9px;border-radius:50%;background:#9be27a;display:inline-block}
 .sync.busy i{background:#ffd35a}.sync.err i{background:var(--acc)}
 </style>
+<style>
+.mnav .sync{margin-left:auto;font-size:14px}
+.top>a,.top h1{display:none!important}
+#v-prices #logout{color:var(--ink)!important;border-color:var(--line)!important;margin-top:24px}
+.lockb{margin:14px max(3vw,14px) 0;padding:10px 14px;border-radius:10px;background:light-dark(#fff4c2,#4a3d10);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-weight:600}
+.lockb span{flex:1 1 240px}
+#bLock{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.lwarn{border-radius:10px;padding:10px 14px;margin:12px 0 0;max-width:900px;background:light-dark(#ffe3de,#4a1f1a)}
+.lwarn b{display:block}.lwarn ul{margin:4px 0 0;padding-left:20px}
+@media(max-width:700px){.mnav.g{display:none!important}.top>a{display:grid!important}.lockb{margin:12px 12px 0}#bLock{order:6;margin:18px 0 0}#bLock button{width:100%;min-height:48px}}
+</style>
+<link rel="stylesheet" href="../spolecne/menu.css">
+<div class="mnav g" id="mnav"><h1><a class="home" href="../index.html" title="Maestro – domů">🍽️ Maestro</a></h1><div class="nav"><a href="../jidelnicky/jidelnicky.html#jidelnicek">Jídelníčky</a><a href="../denni-menu/denni-menu.html">Denní menu</a><a class="cur" href="index.html" aria-current="page">Obědy</a><a href="../nastaveni.html">Nastavení</a></div></div>
 <header class="top">
   <a href="../index.html" title="Maestro – domů" style="color:inherit;text-decoration:none;font-size:14px;opacity:.85;white-space:nowrap">← Maestro</a>
   <h1 style="display:flex;align-items:center;gap:10px"><img src="icon.svg" alt="" width="34" height="34" style="border-radius:8px">Obědy <small style="font-size:11px;font-weight:400;opacity:.7">verze 26.12.</small></h1>
@@ -68,6 +81,7 @@ input,select{border:1px solid var(--line);background:var(--bg);border-radius:8px
 </header>
 
 <div id="msg" class="band hide"></div>
+<div id="lockB" class="lockb hide" role="status"></div>
 <section id="login" class="band hide" style="max-width:520px;margin:40px auto;text-align:center">
   <h2 style="font-size:30px;margin-bottom:10px">Přihlášení</h2>
   <p class="muted" id="loginTxt">Přihlaste se Google účtem, kterému je povolen přístup k datům.</p>
@@ -81,7 +95,7 @@ input,select{border:1px solid var(--line);background:var(--bg);border-radius:8px
 .tools{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-bottom:12px}
 .legend{font-size:13px;color:var(--mut);display:flex;gap:12px;flex-wrap:wrap}
 .legend b{font-family:"Inter Tight";font-size:15px}
-.gw{overflow:auto;max-height:calc(100vh - 250px);min-height:300px;border:1px solid var(--line);border-radius:10px;scroll-padding:120px 0 40px 84px}
+.gw{overflow:auto;max-height:calc(100vh - 335px);min-height:300px;border:1px solid var(--line);border-radius:10px;scroll-padding:120px 0 40px 84px}
 table.g{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
 .g th,.g td{border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
 .g thead th{position:sticky;top:0;z-index:3;background:var(--soft);vertical-align:top;padding:8px 8px 6px;min-width:104px;max-width:130px;text-align:left;font-weight:500}
@@ -190,12 +204,14 @@ table.t{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
     <label>Rozvržení<select id="lMode"><option value="pack" selected>Jen objednané štítky, natěsno po dnech</option><option value="cust">Arch na strávníka (jako dřív)</option></select></label>
   </div>
   <div class="row"><button class="pri" id="lGo">Vytvořit PDF se štítky</button><span id="lInfo" class="muted"></span></div>
+  <div id="lWarn"></div>
   <div class="row" style="margin:22px 0 8px"><button id="lPrevB" aria-label="Předchozí stránka">‹</button><h3 style="font-size:16px;min-width:150px;text-align:center" id="lPgT">Náhled</h3><button id="lNextB" aria-label="Další stránka">›</button></div>
   <div class="prev" id="lPrev"></div>
 </main>
 
 <main id="v-bill" class="band hide">
   <div class="row"><h2 id="bTitle" style="font-size:30px"></h2><span style="flex:1"></span><button class="pri" id="bX">Stáhnout Excel (záloha celého měsíce)</button></div>
+  <div id="bLock"><button id="bClose">🔒 Uzavřít měsíc</button><span class="muted">Po vyúčtování zamkne objednávky a ceny tohoto měsíce. Zaplaceno půjde odškrtávat dál.</span></div>
   <div class="mob" id="mB1"></div><input type="search" class="mob" id="mBq" placeholder="Hledat jméno nebo adresu…" aria-label="Hledat ve vyúčtování"><div class="mob" id="mB2"></div>
   <div class="cards" id="bCards"></div>
   <div class="card pcard" style="margin:0 0 8px"><div><h3 style="font-size:18px;margin-bottom:8px">Paragony pro strávníky</h3>
@@ -252,7 +268,7 @@ table.t{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 
 <main id="v-prices" class="band hide">
   <div class="row"><h2 id="cTitle" style="font-size:30px"></h2><span style="flex:1"></span></div>
-  <p class="muted" style="max-width:760px;margin:6px 0 0">Cena menu se zadává <b>včetně jedné polévky</b>. Menu bez polévky = cena − sleva (10 Kč), každá polévka navíc k menu = +25 Kč, samotná polévka bez menu = 10 Kč. Cena 0 znamená, že se to menu ten den nevaří.</p>
+  <p class="muted" style="max-width:760px;margin:6px 0 0">Cena menu se zadává <b>včetně jedné polévky</b>. Menu bez polévky = cena − sleva (10 Kč), každá polévka navíc k menu = +25 Kč, samotná polévka bez menu = 10 Kč. Cena 0 znamená, že se to menu ten den nevaří. Výchozí ceny platí od zobrazeného měsíce dál, starší účty se nezmění.</p>
   <div class="form">
     <label>Výchozí cena A<input type="number" id="dA"></label>
     <label>Výchozí cena B<input type="number" id="dB"></label>
@@ -260,7 +276,7 @@ table.t{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
     <label>Sleva za menu bez polévky / samotná polévka<input type="number" id="dP"></label>
     <label>Polévka navíc k menu<input type="number" id="dE"></label>
   </div>
-  <div class="row" style="margin-bottom:14px"><button id="cSaveD">Uložit výchozí ceny</button><button id="cFill">Vyplnit měsíc výchozími cenami</button><button id="cCopy">Převzít ceny z minulého měsíce</button><button class="pri" id="cSave">Uložit ceny měsíce</button><span id="cInfo" class="muted"></span></div>
+  <div class="row" style="margin-bottom:14px"><button id="cSaveD">Uložit výchozí ceny od tohoto měsíce</button><button id="cFill">Vyplnit měsíc výchozími cenami</button><button id="cCopy">Převzít ceny z minulého měsíce</button><button class="pri" id="cSave">Uložit ceny měsíce</button><span id="cInfo" class="muted"></span></div>
   <div class="scroll"><table class="t" id="cTab" style="max-width:640px"></table></div>
   <div class="sec" style="max-width:760px"><h2>Záloha a import dat</h2>
     <p class="muted" style="margin:0 0 10px">Záloha stáhne celou databázi (všechny měsíce, strávníky i ceny) do jednoho souboru .json. Stejný soubor jde později nahrát zpět. Nahráním se přepíšou záznamy se stejným označením, ostatní zůstanou.</p>
@@ -385,7 +401,7 @@ const pad=n=>String(n).padStart(2,'0');
 const S={view:'entry',month:now.getFullYear()+'-'+pad(now.getMonth()+1),route:null,cfg:null,custs:[],mdoc:null,
   orders:new Map(),known:new Set(),made:new Set(),pend:new Map(),infl:new Map(),sel:{c:null,d:now.getDate()},
   dir:'down',skip:false,undo:[],ready:false,cReady:false,kDay:now.getDate(),err:null,scroll:false};
-let db=null,uO=null,uM=null;
+let db=null,uO=null;
 
 /* ---------- kalendář ---------- */
 const ym=()=>S.month.split('-').map(Number);
@@ -398,8 +414,31 @@ const mLabel=()=>{const[y,m]=ym();return MN[m-1]+' '+y};
 const dLabel=d=>{const[y,m]=ym();return WD[wd(d)]+' '+d+'. '+m+'.'};
 
 /* ---------- data ---------- */
-const SP=()=>(S.cfg&&Number.isFinite(+S.cfg.soup))?+S.cfg.soup:10;
-const DEF=()=>(S.cfg&&Array.isArray(S.cfg.def))?S.cfg.def.map(Number):[140,140,140];
+/* Hodnoty po měsících: polévka strávníka (months/RRRR-MM: sp[id]) a výchozí ceny (soup, extra, def) platí od měsíce,
+   kde jsou uložené, až do další změny. Co v měsících není, bere se jako dřív ze strávníka a z config/main. */
+S.months=new Map();S.mv={};
+function mval(M,key,get){const k=M+'|'+key;if(k in S.mv)return S.mv[k];let v,best='';for(const[m,d]of S.months)if(m<=M&&m>best){const x=get(d);if(x!==undefined&&x!==null){best=m;v=x}}return S.mv[k]=v}
+const mGet=key=>key.startsWith('sp.')?d=>d.sp&&d.sp[key.slice(3)]:d=>d[key];
+const mPut=(key,v)=>key.startsWith('sp.')?{sp:{[key.slice(3)]:v}}:{[key]:v};
+const mAdd=(M,k)=>{const[y,m]=M.split('-').map(Number),d=new Date(y,m-1+k,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)};
+const isClosed=M=>!!(S.months.get(M)||{}).closed;
+// Změna od měsíce M dál. Uzavřené měsíce, a při opravě minulého měsíce i všechny následující, si nechají původní hodnotu.
+async function mSetFrom(M,ch){const cur=now.getFullYear()+'-'+pad(now.getMonth()+1),last=[M,cur,...S.months.keys()].sort().pop(),W={};
+  const w=(m,key,v)=>{const p=mPut(key,v);W[m]=W[m]||{};if(p.sp)W[m].sp=Object.assign(W[m].sp||{},p.sp);else Object.assign(W[m],p)};
+  for(const[key,v,old]of ch){if(JSON.stringify(v)===JSON.stringify(old))continue;w(M,key,v);let prev=v;
+    for(let m=mAdd(M,1);m<=mAdd(last,1);m=mAdd(m,1)){const own=mGet(key)(S.months.get(m)||{});if(own!==undefined&&own!==null)break;const want=M<cur||isClosed(m)?old:v;if(want!==prev){w(m,key,want);prev=want}}}
+  for(const m of Object.keys(W).sort().reverse())if(!await saveDoc('months/'+m,W[m],true))return false; /* nejdřív pozdější měsíce, ať výpadek uprostřed nic nezmění zpětně */
+  return true}
+const spv=(c,M)=>{const v=mval(M||S.month,'sp.'+c.id,mGet('sp.'+c.id));return v===undefined?c.sp:v};
+const SP=()=>{const v=mval(S.month,'soup',d=>d.soup);return v!==undefined?+v:(S.cfg&&Number.isFinite(+S.cfg.soup))?+S.cfg.soup:10};
+const DEF=M=>{const v=mval(M||S.month,'def',d=>Array.isArray(d.def)?d.def:undefined);return v?v.map(Number):(S.cfg&&Array.isArray(S.cfg.def))?S.cfg.def.map(Number):[140,140,140]};
+/* Uzavřený měsíc: objednávky a ceny nejde měnit, dokud ho někdo výslovně neotevře. Zaplaceno se nezamyká. */
+const locked=()=>isClosed(S.month);
+const lockT=()=>toast(mLabel().replace(/^./,x=>x.toUpperCase())+' je uzavřený. Změny povolíte tlačítkem Změnit nahoře.');
+function ask(h,p,yes,no,go){const m=$('#modal');m.innerHTML=`<div role="dialog" aria-modal="true" style="max-height:90vh;overflow:auto"><h2 style="font-size:22px">${h}</h2><div>${p}</div><div class="row"><button class="pri" id="aY">${yes}</button><button id="aN">${no}</button></div></div>`;
+  m.classList.remove('hide');$('#aN').focus();$('#aN').onclick=()=>m.classList.add('hide');$('#aY').onclick=()=>{m.classList.add('hide');go()}}
+function closeMonth(){const M=S.month;guard(()=>ask('Uzavřít '+mLabel()+'?','Objednávky a ceny tohoto měsíce se zamknou. Zaplaceno půjde odškrtávat dál.','Uzavřít měsíc','Zpět',async()=>{if(await saveDoc('months/'+M,{closed:true,closedAt:new Date().toISOString()},true))toast('Měsíc je uzavřený.')}))}
+function openMonth(){const M=S.month;ask('Opravdu to chcete změnit?',esc(mLabel())+' je uzavřený po vyúčtování. Po potvrzení půjde objednávky a ceny zase měnit. Až budete hotovi, měsíc znovu uzavřete ve Vyúčtování.','OK','Zrušit',async()=>{if(await saveDoc('months/'+M,{closed:false},true))toast('Měsíc je otevřený, jde měnit.')})}
 const pr=d=>{const p=S.mdoc&&S.mdoc.p&&S.mdoc.p[d];return Array.isArray(p)?p.map(Number):DEF()};
 const routes=()=>(S.cfg&&Array.isArray(S.cfg.routes)&&S.cfg.routes.length)?S.cfg.routes:[];
 const RCOL=['#1f6fd1','#2e9e4f','#e8801a','#8e44ad','#d63031','#00838f','#6d4c41','#c2185b'];
@@ -421,18 +460,18 @@ function od(cid){const id=oid(cid),dr=S.draft.get(id);return Object.assign({},S.
 function keepDraft(){try{S.draft.size?localStorage.setItem('obedy-draft',JSON.stringify({m:S.month,items:[...S.draft.values()]})):localStorage.removeItem('obedy-draft')}catch(_){}}
 function draftPut(cid,f){const id=oid(cid),e=S.draft.get(id)||{cid,f:{}};Object.assign(e.f,f);S.draft.set(id,e);for(const k in f)if(/^[ds]\d+$/.test(k))S.dcells.add(cid+'|'+k.slice(1));keepDraft();status()}
 function dirtyN(){return S.dcells.size}
-function saveAll(){if(!S.draft.size)return;for(const e of S.draft.values())put(e.cid,e.f);const n=dirtyN();S.draft.clear();S.dcells.clear();keepDraft();toast('Uloženo – '+n+' '+(n===1?'změna':n<5?'změny':'změn')+'.');render()}
+function saveAll(){if(!S.draft.size)return true;if(locked()){lockT();return false}for(const e of S.draft.values())put(e.cid,e.f);const n=dirtyN();S.draft.clear();S.dcells.clear();keepDraft();toast('Uloženo – '+n+' '+(n===1?'změna':n<5?'změny':'změn')+'.');render();return true}
 function dropAll(){S.draft.clear();S.dcells.clear();S.undo=[];keepDraft();render()}
 function guard(go){if(!S.draft.size)return go();const n=dirtyN();
   const list=[...S.dcells].slice(0,6).map(k=>{const[cid,d]=k.split('|');const c=S.custs.find(x=>x.id===cid);return esc(c?c.n:'?')+' '+d+'.'}).join(', ')+(n>6?' …':'');
   const m=$('#modal');m.innerHTML=`<div role="dialog" aria-modal="true"><h2 style="font-size:22px">Máte neuložené změny</h2><p style="margin:0">Neuloženo: <b>${n} ${n===1?'změna':n<5?'změny':'změn'}</b> (${list}). Co s nimi?</p><div class="row"><button class="pri" id="gSave">Uložit a pokračovat</button><button id="gDrop" style="color:#c62828;border-color:#c62828">Zahodit změny</button><button id="gStay">Zůstat tady</button></div></div>`;
   m.classList.remove('hide');$('#gSave').focus();
-  $('#gSave').onclick=()=>{m.classList.add('hide');saveAll();go()};$('#gDrop').onclick=()=>{m.classList.add('hide');dropAll();go()};$('#gStay').onclick=()=>m.classList.add('hide')}
+  $('#gSave').onclick=()=>{m.classList.add('hide');if(saveAll())go()};$('#gDrop').onclick=()=>{m.classList.add('hide');dropAll();go()};$('#gStay').onclick=()=>m.classList.add('hide')}
 const msOf=v=>String(v??'').replace(/[^1-3]/g,'').split('').map(Number);
-const spDef=(c,n)=>!n?0:c.sp===2?n+1:c.sp?n:0;
+const spDef=(c,n)=>{if(!n)return 0;const v=spv(c);return v===2?n+1:v?n:0};
 const payTag=c=>c.pay==='tr'?' · <b>převodem</b>':'';
-const spName=c=>c.sp===2?'2 polévky':c.sp?'s polévkou':'polévka ručně';
-const EX=()=>(S.cfg&&Number.isFinite(+S.cfg.extra))?+S.cfg.extra:25;
+const spName=c=>{const v=spv(c);return v===2?'2 polévky':v?'s polévkou':'polévka ručně'};
+const EX=()=>{const v=mval(S.month,'extra',d=>d.extra);return v!==undefined?+v:(S.cfg&&Number.isFinite(+S.cfg.extra))?+S.cfg.extra:25};
 function cell(c,d,o){o=o||od(c.id);const ms=msOf(o['d'+d]),so=o['s'+d];const ov=Number.isInteger(so)&&so>=0;return{ms,m:ms[0]||0,s:ov?so:spDef(c,ms.length),ov}}
 const mTxt=x=>x.ms.length?x.ms.map(m=>LET[m]).join(''):'';
 const same=x=>x.ms.length>1&&x.ms.every(m=>m===x.ms[0]);const lTxt=x=>same(x)?x.ms.length+'×'+LET[x.ms[0]]:mTxt(x);const lSoup=l=>!l.m?'<span></span>':l.x.ms.length>1?(l.s?`<span style="font-size:.42em;align-self:flex-end;padding-bottom:.35em">${l.s}× pol</span>`:'<span>−</span>'):`<span>${l.s?'+'.repeat(l.s):'−'}</span>`;
@@ -464,21 +503,22 @@ async function saveDoc(path,data,merge){try{const r=db.doc(path);merge?await r.s
 function toast(t){const m=$('#msg');m.textContent=t;m.classList.remove('hide');clearTimeout(toast.t);toast.t=setTimeout(()=>m.classList.add('hide'),5000)}
 
 /* ---------- zadávání ---------- */
-function store(c,d,ms,so){const o=od(c.id),dv=ms.length>1?ms.join(''):(ms[0]||0);const f={['d'+d]:dv,['s'+d]:so};
+function store(c,d,ms,so){if(locked())return lockT();const o=od(c.id),dv=ms.length>1?ms.join(''):(ms[0]||0);const f={['d'+d]:dv,['s'+d]:so};
   if((o['d'+d]??0)==dv&&(o['s'+d]??null)===so)return;
   S.undo.push({c:c.id,d,dv:o['d'+d]??0,sv:o['s'+d]??null});if(S.undo.length>300)S.undo.shift();draftPut(c.id,f)}
 function setCell(c,d,ch){const x=cell(c,d);
-  if(ch==='p'){const n=Math.max(1,x.ms.length),mx=x.ms.length?n+1:n,def=spDef(c,x.ms.length);let ns;if(c.sp&&x.ms.length){ns=x.s===0?mx:x.s-1}else{ns=x.s>=mx?0:x.s+1}store(c,d,x.ms,ns===def?null:ns);return}
+  if(ch==='p'){const n=Math.max(1,x.ms.length),mx=x.ms.length?n+1:n,def=spDef(c,x.ms.length);let ns;if(spv(c)&&x.ms.length){ns=x.s===0?mx:x.s-1}else{ns=x.s>=mx?0:x.s+1}store(c,d,x.ms,ns===def?null:ns);return}
   if(ch==='0'){store(c,d,[],null);return}
   if(S.append&&x.ms.length<4){store(c,d,[...x.ms,+ch],x.ov?x.s:null);return}
   store(c,d,[+ch],null)}
-function undo(){const u=S.undo.pop();if(!u)return;const c=S.custs.find(x=>x.id===u.c);if(!c)return;draftPut(u.c,{['d'+u.d]:u.dv,['s'+u.d]:u.sv});S.sel={c:u.c,d:u.d};S.scroll=true;render()}
+function undo(){if(locked())return lockT();const u=S.undo.pop();if(!u)return;const c=S.custs.find(x=>x.id===u.c);if(!c)return;draftPut(u.c,{['d'+u.d]:u.dv,['s'+u.d]:u.sv});S.sel={c:u.c,d:u.d};S.scroll=true;render()}
 function move(dr,dc){const cs=custsOf(S.route);if(!cs.length)return;let ci=Math.max(0,cs.findIndex(c=>c.id===S.sel.c)),d=S.sel.d;const n=dim();
   if(dr){let g=0;do{d+=dr;if(d>n){d=1;ci=(ci+1)%cs.length}if(d<1){d=n;ci=(ci-1+cs.length)%cs.length}}while(S.skip&&off(d)&&++g<40)}
   if(dc){ci+=dc;if(ci>=cs.length){ci=0;d=Math.min(n,d+1)}if(ci<0){ci=cs.length-1;d=Math.max(1,d-1)}}
   S.sel={c:cs[ci].id,d};S.scroll=true;render()}
 const adv=()=>S.dir==='down'?move(1,0):move(0,1);
 function apply(ch){if(!S.ready)return toast('Počkejte, načítají se data z cloudu…');
+  if(locked())return lockT();
   if(ch==='plus'){if(S.last){S.sel={c:S.last.c,d:S.last.d};S.scroll=true}S.append=true;render();return}
   if(ch==='p'){const t=S.last||S.sel;const c=S.custs.find(x=>x.id===t.c);if(c)setCell(c,t.d,'p');render();return}
   const c=S.custs.find(x=>x.id===S.sel.c);if(!c)return;setCell(c,S.sel.d,ch);S.append=false;S.last={c:c.id,d:S.sel.d};adv()}
@@ -490,7 +530,7 @@ function drawEntry(){
   if(!cs.some(c=>c.id===S.sel.c))S.sel.c=cs[0].id;if(S.sel.d>n)S.sel.d=n;
   const ods=new Map(cs.map(c=>[c.id,od(c.id)]));
   let h='<table class="g"><thead><tr><th class="cor">Den</th>';
-  for(const c of cs)h+=`<th><div class="nm" title="Zobrazit objednávky" style="cursor:pointer;text-decoration:underline;text-decoration-color:#9aa;text-underline-offset:3px" data-detail="${esc(c.id)}">${esc(c.n)}</div><div class="ad">${esc(c.a)}</div><button class="spb${c.sp?' on':''}" data-sp="${esc(c.id)}" title="Kliknutím přepnete: s polévkou → 2 polévky → ručně">${spName(c)}</button></th>`;
+  for(const c of cs)h+=`<th><div class="nm" title="Zobrazit objednávky" style="cursor:pointer;text-decoration:underline;text-decoration-color:#9aa;text-underline-offset:3px" data-detail="${esc(c.id)}">${esc(c.n)}</div><div class="ad">${esc(c.a)}</div><button class="spb${spv(c)?' on':''}" data-sp="${esc(c.id)}" title="Platí od tohoto měsíce dál. Kliknutím přepnete: s polévkou → 2 polévky → ručně">${spName(c)}</button></th>`;
   h+='</tr></thead><tbody>';
   for(let d=1;d<=n;d++){const p=pr(d),ho=hol(d);
     h+=`<tr class="${off(d)?'we':''}${ho?' hol':''}${d===S.sel.d?' cur':''}"><th title="${esc(ho)}"><b>${d}</b><small>${WD[wd(d)]}${ho?' ✶':''}</small></th>`;
@@ -551,6 +591,7 @@ function drawLabels(){
   $('#lDayL').classList.toggle('hide',$('#lPer').value!=='day');
   const pg=lPages(),cnt=pg.reduce((a,p)=>a+p.filter(l=>!l.e).length,0);
   $('#lInfo').textContent=pg.length?`${pg.length} stran, ${cnt} štítků s obědem`:'Pro zvolené dny nejsou žádné objednávky.';
+  {const L=S.ready?lCheck():[];$('#lWarn').innerHTML=L.length?`<div class="lwarn"><b>⚠ Před tiskem zkontrolujte</b>${lCheckH(L)}</div>`:''}
   S.lPage=Math.min(Math.max(0,S.lPage||0),Math.max(0,pg.length-1));$('#lPgT').textContent=pg.length?'Stránka '+(S.lPage+1)+' z '+pg.length:'Náhled';$('#lPrevB').disabled=S.lPage<=0;$('#lNextB').disabled=S.lPage>=pg.length-1;
   const p=pg[S.lPage]||[];let h='';for(let i=0;i<10;i++){const l=p[i];h+=l?`<div class="lab${l.e?' e':''}"><div class="lm"><span style="color:${lCol(l.x)||'var(--ink)'}">${l.m?lTxt(l.x):l.s?cTxt(l.x):'–'}</span>${lSoup(l)}</div><div class="ln">${esc(l.c.n)}</div><div class="la">${esc(l.c.a)}</div><div class="ld">${dLabel(l.d)}</div>${rBadge(l.c.r)}</div>`:'<div class="lab e"></div>'}
   $('#lPrev').innerHTML=h}
@@ -560,7 +601,18 @@ async function save(name,data){const b=data instanceof Blob?data:new Blob([data]
 async function makePdf(dd,name,btn){const t=btn.textContent;btn.disabled=true;btn.textContent='Připravuji PDF…';
   try{const pm=await pdfLib();const blob=await new Promise(ok=>pm.createPdf(Object.assign({defaultStyle:{font:'Roboto'}},dd)).getBlob(ok));await save(name,blob)}
   catch(e){toast('PDF se nepodařilo vytvořit: '+(e.message||e))}finally{btn.disabled=false;btn.textContent=t}}
-function labelPdf(){
+// Objednaná jídla, která se ten den nevaří (cena 0), a dny bez cen: [{d,t,who}]
+function lCheck(){const out=[],P=(S.mdoc&&S.mdoc.p)||{};
+  for(const d of lDays()){const nema=!Array.isArray(P[d]),zav=!nema&&pr(d).every(v=>!v),bad=[];let any=false;
+    for(const rid of lSel())for(const c of custsOf(rid)){const x=cell(c,d);if(!x.ms.length&&!x.s)continue;any=true;const b=[...new Set(x.ms.filter(m=>!pr(d)[m-1]))];if(b.length||zav)bad.push(c.n+(b.length&&!zav?' ('+b.map(m=>LET[m]).join(', ')+')':''))}
+    if(!any)continue;
+    if(nema)out.push({d,t:'den nemá ceny z jídelníčku, počítá se výchozí cena',who:''});
+    else if(bad.length)out.push({d,t:zav?'v jídelníčku je zavřeno nebo den nemá ceny':'objednáno jídlo, které se nevaří',who:bad.join(', ')})}
+  return out}
+const lCheckH=L=>'<ul>'+L.map(x=>`<li>${dLabel(x.d)} ${x.t}${x.who?': '+esc(x.who):''}</li>`).join('')+'</ul>';
+function labelPdf(){const L=lCheck();if(!L.length||!lPages().length)return labelMake();
+  ask('Zkontrolujte objednávky','<div class="lwarn" style="margin:0">'+lCheckH(L)+'</div>','Přesto vytisknout','Zpět',labelMake)}
+function labelMake(){
   const pg=lPages();if(!pg.length)return toast('Pro zvolené dny nejsou žádné objednávky.');
   const W=(841.89-22)/5,H=(595.28-22)/2;
   const lab=l=>!l||l.e?{text:'',border:[true,true,true,true]}:{stack:[
@@ -720,11 +772,11 @@ function drawPeople(){
     $('#pBody').innerHTML=fs.length?'<p class="muted" style="margin:0 0 8px">Strávníci, kteří obědy už neodebírají. Jejich objednávky a vyúčtování z minulých měsíců zůstávají uložené.</p><table class="t stack"><thead><tr><th>Jméno</th><th>Adresa</th><th>Původní trasa</th><th>Ukončeno</th><th></th></tr></thead><tbody>'+fs.map(c=>`<tr><td><button class="lnk" data-detail="${esc(c.id)}" title="Zobrazit objednávky">${esc(c.n)}</button></td><td>${esc(c.a)}</td><td>${esc(rName(c.r))}</td><td>${esc(c.end?(()=>{const[y,m]=String(c.end).split('-');return MN[+m-1]+' '+y})():'')}</td><td><button class="mini" data-back="${esc(c.id)}">Vrátit na trasu</button> <button class="mini" data-edit="${esc(c.id)}">Upravit</button></td></tr>`).join('')+'</tbody></table>':'<div class="empty">Zatím žádní bývalí strávníci.</div>';return}
   const cs=custsOf(S.route);if(!cs.length){$('#pBody').innerHTML='<div class="empty">Žádní strávníci na této trase.</div>';return}
   $('#pBody').innerHTML='<table class="t stack"><thead><tr><th>Pořadí</th><th>Jméno</th><th>Adresa</th><th>Polévka</th><th></th></tr></thead><tbody>'+cs.map((c,i)=>`<tr${c.act===false?' style="opacity:.55"':''}><td><button class="mini" data-up="${esc(c.id)}"${i?'':' disabled'} aria-label="Posunout výš">↑</button> <button class="mini" data-dn="${esc(c.id)}"${i<cs.length-1?'':' disabled'} aria-label="Posunout níž">↓</button></td><td><button class="lnk" data-detail="${esc(c.id)}" title="Zobrazit objednávky">${esc(c.n)}</button></td><td>${esc(c.a)}</td><td>${spName(c)}${payTag(c)}</td><td><button class="mini" data-edit="${esc(c.id)}">Upravit</button> <button class="mini del" data-remove="${esc(c.id)}">Odebrat</button></td></tr>`).join('')+'</tbody></table>'}
-function editCust(id){const c=S.custs.find(x=>x.id===id)||{id:null,r:S.route,n:'',a:'',sp:true,act:true};const m=$('#modal');
+function editCust(id){const c=S.custs.find(x=>x.id===id)||{id:null,r:S.route,n:'',a:'',sp:true,act:true};const m=$('#modal'),M=S.month,sp0=c.id?spv(c):true,lk=c.id&&locked();
   m.innerHTML=`<div role="dialog" aria-modal="true"><h2 style="font-size:22px">${c.id?'Upravit strávníka':'Nový strávník'}</h2>
   <label>Jméno<input type="text" id="eN" value="${esc(c.n)}"></label><label>Adresa<input type="text" id="eA" value="${esc(c.a)}"></label>
   <label>Trasa<select id="eR">${routes().map(r=>`<option value="${esc(r.id)}"${r.id===c.r?' selected':''}>${esc(r.name)}</option>`).join('')}</select></label>
-  <label>Polévka<select id="eS"><option value="1"${c.sp===true||c.sp===1?' selected':''}>s polévkou (ke každému menu)</option><option value="2"${c.sp===2?' selected':''}>2 polévky (k menu jedna navíc)</option><option value="0"${!c.sp?' selected':''}>ručně (bez polévky, přidává se čárkou)</option></select></label>
+  <label>Polévka${c.id?' (od měsíce '+mLabel()+' dál)':''}<select id="eS"${lk?' disabled title="Měsíc je uzavřený"':''}><option value="1"${sp0&&sp0!==2?' selected':''}>s polévkou (ke každému menu)</option><option value="2"${sp0===2?' selected':''}>2 polévky (k menu jedna navíc)</option><option value="0"${!sp0?' selected':''}>ručně (bez polévky, přidává se čárkou)</option></select></label>
   <label>Platba<select id="eP"><option value=""${c.pay!=='tr'?' selected':''}>hotově – tiskne se paragon</option><option value="tr"${c.pay==='tr'?' selected':''}>převodem – faktura (paragon se netiskne)</option></select></label>
   <label class="cb"><input type="checkbox" id="eX"${c.act!==false?' checked':''}>Aktivní (zobrazovat v zadávání)</label>
   <div class="row"><button class="pri" id="eOk">Uložit</button><button id="eNo">Zrušit</button></div></div>`;
@@ -732,21 +784,21 @@ function editCust(id){const c=S.custs.find(x=>x.id===id)||{id:null,r:S.route,n:'
   $('#eNo').onclick=()=>m.classList.add('hide');
   $('#eOk').onclick=async()=>{const n=$('#eN').value.trim();if(!n)return $('#eN').focus();const r=$('#eR').value;
     const mx=Math.max(0,...S.custs.filter(x=>x.r===r).map(x=>x.o||0));
-    const d={r,n,a:$('#eA').value.trim(),sp:({'1':true,'2':2,'0':false})[$('#eS').value],act:$('#eX').checked,o:c.id&&c.r===r?c.o:mx+1};if($('#eP').value==='tr')d.pay='tr';
-    const nid=c.id||('c'+Date.now().toString(36));if(await saveDoc('customers/'+nid,d))m.classList.add('hide')}}
+    const spN=({'1':true,'2':2,'0':false})[$('#eS').value];const d={r,n,a:$('#eA').value.trim(),sp:c.id?c.sp??false:spN,act:$('#eX').checked,o:c.id&&c.r===r?c.o:mx+1};if($('#eP').value==='tr')d.pay='tr';
+    const nid=c.id||('c'+Date.now().toString(36));if(await saveDoc('customers/'+nid,d)&&(!c.id||lk||!!sp0===!!spN&&(sp0===2)===(spN===2)||await mSetFrom(M,[['sp.'+c.id,spN,sp0??false]])))m.classList.add('hide')}}
 async function custDetail(id,mm){const c=S.custs.find(x=>x.id===id);if(!c)return;mm=mm||S.month;const m=$('#modal');
-  let o,md=S.mdoc;if(mm===S.month)o=od(c.id);else{const sn=await db.doc('orders/'+mm+'_'+c.id).get().catch(()=>null);o=sn&&sn.exists?sn.data():{};const ms=await db.doc('months/'+mm).get().catch(()=>null);md=ms&&ms.exists?ms.data():null}
+  let o,md=S.months.get(mm)||null;if(mm===S.month)o=od(c.id);else{const sn=await db.doc('orders/'+mm+'_'+c.id).get().catch(()=>null);o=sn&&sn.exists?sn.data():{}}
   const[y,mo]=mm.split('-').map(Number),n=new Date(y,mo,0).getDate(),first=(new Date(y,mo-1,1).getDay()+6)%7;
   const sm=S.month,smd=S.mdoc;S.month=mm;S.mdoc=md;let cells='',t={A:0,B:0,C:0,P:0,n:0,K:0};
   for(const w of['po','út','st','čt','pá','so','ne'])cells+=`<div class="hd">${w}</div>`;
   for(let i=0;i<first;i++)cells+='<div style="border:0"></div>';
   for(let d=1;d<=n;d++){const x=cell(c,d,o),we=(first+d-1)%7>4,has=x.ms.length||x.s;for(const k of x.ms){t[LET[k]]++;t.n++}t.P+=x.s;t.K+=costX(x,d);
     cells+=`<div class="${we?'we ':''}${has?'o':''}"><span class="muted">${d}</span>${has?`<b style="color:${x.ms.length===1?MCOL[x.m]:'inherit'}">${esc(x.ms.length?mTxt(x)+(x.s?'+'.repeat(x.s):'−'):(x.s>1?x.s:'')+'P')}</b>`:''}</div>`}
-  S.month=sm;S.mdoc=smd;
+  const spN=spName(c);S.month=sm;S.mdoc=smd;
   const prev=(()=>{const d=new Date(y,mo-2,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)})(),next=(()=>{const d=new Date(y,mo,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)})();
   m.innerHTML=`<div role="dialog" aria-modal="true" style="width:min(620px,100%);max-height:92vh;overflow:auto">
   <div class="row"><h2 style="font-size:22px;flex:1">${esc(c.n)}</h2><button class="mini" id="cdX" aria-label="Zavřít">✕</button></div>
-  <div class="muted" style="margin-top:-6px">${esc(c.a)} · trasa ${esc(rName(c.r))} · ${esc(spName(c))}${c.act===false?' · <b>bývalý strávník</b>':''}</div>
+  <div class="muted" style="margin-top:-6px">${esc(c.a)} · trasa ${esc(rName(c.r))} · ${esc(spN)}${c.act===false?' · <b>bývalý strávník</b>':''}</div>
   <div class="row" style="justify-content:center"><button class="mini" id="cdP">‹</button><b style="min-width:150px;text-align:center">${MN[mo-1]} ${y}</b><button class="mini" id="cdN">›</button></div>
   <div class="cal">${cells}</div>
   <div class="row" style="gap:14px;font-size:14px"><span>Obědů <b>${t.n}</b></span><span>A <b>${t.A}</b></span><span>B <b>${t.B}</b></span><span>C <b>${t.C}</b></span><span>Polévky <b>${t.P}</b></span><span style="margin-left:auto">Celkem <b style="font-size:18px">${t.K.toLocaleString('cs')} Kč</b></span></div>
@@ -768,9 +820,10 @@ let cDraft=null;
 function drawPrices(){$('#cTitle').textContent='Ceny – '+mLabel();const df=DEF();
   for(const[k,v]of[['#dA',df[0]],['#dB',df[1]],['#dC',df[2]],['#dP',SP()],['#dE',EX()]])if(document.activeElement!==$(k))$(k).value=v;
   if(!cDraft){cDraft={};for(let d=1;d<=dim();d++)cDraft[d]=pr(d).slice()}
+  for(const k of['#cSave','#cSaveD','#cFill','#cCopy'])$(k).disabled=locked();
   $('#cInfo').textContent=S.mdoc&&S.mdoc.p?'':'Měsíc zatím nemá vlastní ceny – používají se výchozí.';
   let h='<thead><tr><th>Den</th><th class="n">A</th><th class="n">B</th><th class="n">C</th></tr></thead><tbody>';
-  for(let d=1;d<=dim();d++)h+=`<tr class="${off(d)?'we':''}"><td>${dLabel(d)}</td>`+[0,1,2].map(i=>`<td class="n"><input type="number" style="width:90px" data-pd="${d}" data-pi="${i}" value="${cDraft[d][i]}"></td>`).join('')+'</tr>';
+  for(let d=1;d<=dim();d++)h+=`<tr class="${off(d)?'we':''}"><td>${dLabel(d)}</td>`+[0,1,2].map(i=>`<td class="n"><input type="number" style="width:90px" data-pd="${d}" data-pi="${i}"${locked()?' disabled':''} value="${cDraft[d][i]}"></td>`).join('')+'</tr>';
   $('#cTab').innerHTML=h+'</tbody>'}
 
 /* ---------- vykreslení ---------- */
@@ -778,6 +831,7 @@ let raf=0;function render(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;d
 function draw(){$('#mLab').textContent=mLabel();if(!$('#login').classList.contains('hide'))return;
   $('#mLab').textContent=mLabel();
   for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-current',b.dataset.v===S.view);
+  {const L=locked()&&['entry','bill','prices'].includes(S.view),k=$('#lockB');k.classList.toggle('hide',!L);if(L)k.innerHTML=`<span>🔒 Měsíc ${esc(mLabel())} je uzavřený, objednávky a ceny nejde měnit.</span><button id="lockO">Změnit</button>`;$('#bLock').classList.toggle('hide',locked())}
   for(const v of['entry','kitchen','labels','bill','people','prices'])$('#v-'+v).classList.toggle('hide',v!==S.view);
   $('#pal').classList.toggle('hide',S.view!=='entry');
   if(!S.route&&routes().length)S.route=routes()[0].id;
@@ -800,7 +854,7 @@ document.addEventListener('click',e=>{const t=e.target;
   const r=t.closest('[data-r]');if(r){if(r.dataset.r===S.route&&!S.former)return;guard(()=>{S.former=false;S.route=r.dataset.r;try{localStorage.setItem('obedy-route',S.route)}catch(_){}S.scroll=true;render()});return}
   const k=t.closest('td.k');if(k){S.sel={c:k.dataset.c,d:+k.dataset.d};S.append=false;S.last=null;render();return}
   const ed=t.closest('[data-edit]');if(ed){editCust(ed.dataset.edit);return}
-  const sp=t.closest('[data-sp]');if(sp){const c=S.custs.find(x=>x.id===sp.dataset.sp);if(c)saveDoc('customers/'+c.id,{sp:c.sp===2?false:c.sp?2:true},true);return}
+  const sp=t.closest('[data-sp]');if(sp){const c=S.custs.find(x=>x.id===sp.dataset.sp);if(c){if(locked()){lockT();return}const v=spv(c);mSetFrom(S.month,[['sp.'+c.id,v===2?false:v?2:true,v??false]])}return}
   const pk=t.closest('#pal [data-k]');if(pk){apply(pk.dataset.k);return}
   const gt=t.closest('[data-goto]');if(gt){const c=S.custs.find(x=>x.id===gt.dataset.goto);if(c){S.route=c.r;S.view='entry';S.sel={c:c.id,d:S.sel.d};S.scroll=true;render()}return}
   const up=t.closest('[data-up]');if(up)return swap(up.dataset.up,-1);const dn=t.closest('[data-dn]');if(dn)return swap(dn.dataset.dn,1);
@@ -825,8 +879,9 @@ $('#cFill').onclick=()=>{const df=[+$('#dA').value||0,+$('#dB').value||0,+$('#dC
 $('#cCopy').onclick=async()=>{const[y,m]=ym(),p=m===1?(y-1)+'-12':y+'-'+pad(m-1);const s=await db.doc('months/'+p).get().catch(()=>null);const pp=s&&s.exists&&s.data().p;
   if(!pp)return toast('Minulý měsíc nemá uložené ceny.');const wk={};for(let d=1;d<=31;d++)if(pp[d]){const[yy,mm]=p.split('-').map(Number);wk[(new Date(yy,mm-1,d).getDay()+6)%7]=pp[d]}
   cDraft={};for(let d=1;d<=dim();d++)cDraft[d]=(wk[wd(d)]||DEF()).slice();toast('Ceny převzaty podle dnů v týdnu – zkontrolujte a uložte.');render()};
-$('#cSave').onclick=async()=>{const p={};for(let d=1;d<=dim();d++)p[d]=cDraft[d].map(Number);if(await saveDoc('months/'+S.month,{p}))toast('Ceny měsíce uloženy.')};
-$('#cSaveD').onclick=async()=>{const d=Object.assign({},S.cfg||{},{def:[+$('#dA').value||0,+$('#dB').value||0,+$('#dC').value||0],soup:+$('#dP').value||0,extra:+$('#dE').value||0});if(await saveDoc('config/main',d))toast('Výchozí ceny uloženy.')};
+$('#cSave').onclick=async()=>{if(locked())return lockT();const p={};for(let d=1;d<=dim();d++)p[d]=cDraft[d].map(Number);if(await saveDoc('months/'+S.month,{p},true))toast('Ceny měsíce uloženy.')};
+$('#cSaveD').onclick=async()=>{if(locked())return lockT();if(await mSetFrom(S.month,[['def',[+$('#dA').value||0,+$('#dB').value||0,+$('#dC').value||0],DEF()],['soup',+$('#dP').value||0,SP()],['extra',+$('#dE').value||0,EX()]]))toast('Výchozí ceny uloženy, platí od měsíce '+mLabel()+'.')};
+$('#bClose').onclick=closeMonth;document.addEventListener('click',e=>{if(e.target.id==='lockO')openMonth()});
 const step=k=>{const[y,m]=ym(),d=new Date(y,m-1+k,1);setMonth(d.getFullYear()+'-'+pad(d.getMonth()+1))};
 $('#mPrev').onclick=()=>guard(()=>step(-1));$('#mNext').onclick=()=>guard(()=>step(1));
 $('#sbSave').onclick=saveAll;$('#sbDrop').onclick=()=>guard(()=>{});
@@ -851,7 +906,7 @@ document.addEventListener('keydown',e=>{
 const MQ=window.matchMedia('(max-width:700px)'),mob=()=>MQ.matches;
 S.mM='day';S.bF='unpaid';S.bR='*';S.bKeep=new Set();S.pOrd=false;
 const kcs=v=>v.toLocaleString('cs')+' Kč';
-function mPlace(){const l=$('#logout');mob()?$('#v-prices').appendChild(l):document.querySelector('.top').appendChild(l)}
+function mPlace(){$('#v-prices').appendChild($('#logout'));(mob()?document.querySelector('.top'):$('#mnav')).appendChild($('#sync'))}
 MQ.addEventListener('change',()=>{mPlace();render()});mPlace();
 function mBtns(c,d,x){const p=pr(d),a=` data-mc="${esc(c.id)}" data-md="${d}"`;
   return'<div class="ab">'+[1,2,3].map(m=>{const n=x.ms.filter(v=>v===m).length;return`<button class="k${m}${n?' on':''}"${a} data-mk="${m}" aria-pressed="${!!n}"${!p[m-1]&&!n?' disabled':''}>${LET[m]}${n>1?`<small>${n}</small>`:''}</button>`}).join('')+
@@ -873,7 +928,7 @@ function mEntry(){const el=$('#mE'),cs=custsOf(S.route),n=dim();
     for(let d=1;d<=n;d++)h+=`<div class="er${off(d)?' we':''}${S.dcells.has(c.id+'|'+d)?' ns':''}"><div class="who"><b>${dLabel(d)}</b><small>${esc(hol(d))}</small></div>${mBtns(c,d,cell(c,d,o))}</div>`}
   el.innerHTML=h;
   const st=el.querySelector('.days');if(st){const k=S.month+S.sel.d+S.route;if(k!==mDayKey||!old){mDayKey=k;const b=st.querySelector('[aria-pressed=true]');st.scrollLeft=b.offsetLeft-st.clientWidth/2+25}else st.scrollLeft=sl}}
-function mTap(cid,d,k){if(!S.ready)return toast('Počkejte, načítají se data z cloudu…');const c=S.custs.find(x=>x.id===cid);if(!c)return;S.sel={c:cid,d};const x=cell(c,d);
+function mTap(cid,d,k){if(!S.ready)return toast('Počkejte, načítají se data z cloudu…');if(locked())return lockT();const c=S.custs.find(x=>x.id===cid);if(!c)return;S.sel={c:cid,d};const x=cell(c,d);
   if(k==='x'||(k!=='p'&&x.ms.length>1))return mSheet(c,d);
   if(k==='p')setCell(c,d,'p');else store(c,d,x.ms[0]===+k?[]:[+k],null);render()}
 function mSheet(c,d){const x=cell(c,d),m=$('#modal'),cnt=[1,2,3].map(k=>x.ms.filter(v=>v===k).length),L=[...[1,2,3].map(k=>['Menu '+LET[k],cnt[k-1],k]),['Polévka',x.s,'p']];
@@ -927,13 +982,12 @@ $('#mBq').addEventListener('input',()=>render());
 function setMonth(m){
   S.bKeep.clear();
   for(const id of Object.keys(timers)){if(S.pend.has(id)){clearTimeout(timers[id]);flush(id,S.pend.get(id)&&id.split('_')[1])}}
-  S.month=m;S.ready=false;S.undo=[];S.orders=new Map();S.known=new Set();S.mdoc=null;cDraft=null;
+  S.month=m;S.ready=S.oReady=false;S.undo=[];S.orders=new Map();S.known=new Set();S.mdoc=S.months.get(m)||null;cDraft=null;
   if(S.sel.d>dim())S.sel.d=dim();render();if(!db)return;
-  uO&&uO();uM&&uM();
+  uO&&uO();
   const tm=setTimeout(()=>{if(!S.ready)toast('Data z cloudu zatím nedorazila – zkontrolujte připojení.')},10000);
   uO=db.collection('orders').where('m','==',m).onSnapshot(q=>{const mp=new Map(),kn=new Set();for(const d of q.docs){const x=d.data();if(x&&x.c){mp.set(x.c,x);kn.add(d.id)}}
-    S.orders=mp;S.known=kn;if(!S.ready){try{const j=JSON.parse(localStorage.getItem('obedy-draft')||'null');if(j&&j.m===m&&!S.draft.size&&Array.isArray(j.items)&&j.items.length){for(const e of j.items)draftPut(e.cid,e.f);toast('Obnoveny neuložené změny z minula – zkontrolujte je a uložte.')}}catch(_){}}S.ready=true;if(!q.metadata.fromCache)clearTimeout(tm);render()},e=>{clearTimeout(tm);toast('Objednávky nelze načíst ('+e.code+')')});
-  uM=db.doc('months/'+m).onSnapshot(s=>{S.mdoc=s.exists?s.data():null;cDraft=null;render()},()=>{})}
+    S.orders=mp;S.known=kn;if(!S.oReady){try{const j=JSON.parse(localStorage.getItem('obedy-draft')||'null');if(j&&j.m===m&&!S.draft.size&&Array.isArray(j.items)&&j.items.length){for(const e of j.items)draftPut(e.cid,e.f);toast('Obnoveny neuložené změny z minula – zkontrolujte je a uložte.')}}catch(_){}}S.oReady=true;S.ready=!!S.mLoaded;if(!q.metadata.fromCache)clearTimeout(tm);render()},e=>{clearTimeout(tm);toast('Objednávky nelze načíst ('+e.code+')')})}
 /* ---------- záloha / import ---------- */
 async function exportJson(){if(!db)return toast('Aplikace není připojená k databázi. Otevřete ji přes adresu vidlak3-coder.github.io/obedy a přihlaste se.');const b=$('#jExp');b.disabled=true;
   try{const out={app:'obedy',ver:1,exported:new Date().toISOString(),docs:{}};
@@ -1002,7 +1056,8 @@ async function importJson(file){if(!db)return toast('Aplikace není připojená 
   let j;try{j=JSON.parse(await file.text())}catch(_){return toast('Soubor není platný JSON.')}
   const docs=j&&j.docs&&typeof j.docs==='object'?j.docs:null;if(!docs)return toast('Tento soubor neobsahuje data aplikace Obědy.');
   const ok=Object.entries(docs).filter(([p,v])=>/^(config|months|customers|orders)\/[A-Za-z0-9_.-]+$/.test(p)&&v&&typeof v==='object');
-  const m=$('#modal');m.innerHTML=`<div role="dialog" aria-modal="true"><h2 style="font-size:22px">Nahrát data?</h2><p>Soubor obsahuje <b>${ok.length}</b> záznamů (strávníci, objednávky, ceny). Záznamy se stejným označením se přepíšou.</p><div class="row"><button class="pri" id="iOk">Nahrát</button><button id="iNo">Zrušit</button></div></div>`;m.classList.remove('hide');
+  const cl=[...new Set(ok.map(([p])=>(/^(?:months|orders)\/(\d{4}-\d\d)/.exec(p)||[])[1]).filter(x=>x&&isClosed(x)))].sort().map(x=>+x.slice(5)+'/'+x.slice(0,4));
+  const m=$('#modal');m.innerHTML=`<div role="dialog" aria-modal="true"><h2 style="font-size:22px">Nahrát data?</h2>${cl.length?`<p class="lwarn" style="margin:0">Pozor, soubor přepíše i uzavřené měsíce: <b style="display:inline">${cl.join(', ')}</b></p>`:''}<p>Soubor obsahuje <b>${ok.length}</b> záznamů (strávníci, objednávky, ceny). Záznamy se stejným označením se přepíšou.</p><div class="row"><button class="pri" id="iOk">Nahrát</button><button id="iNo">Zrušit</button></div></div>`;m.classList.remove('hide');
   $('#iNo').onclick=()=>m.classList.add('hide');
   $('#iOk').onclick=async()=>{$('#iOk').disabled=true;let done=0;
     try{for(let i=0;i<ok.length;i+=400){const b=db.batch();ok.slice(i,i+400).forEach(([p,v])=>b.set(db.doc(p),v));await b.commit();stamp();done+=Math.min(400,ok.length-i);$('#jInfo').textContent=`Nahráno ${done} / ${ok.length}…`}
@@ -1020,7 +1075,7 @@ async function autoCeny(){
       const dp={};for(const d of days){const n=+String(d.date||'').slice(8,10);if(!n)continue;dp[n]=d.closed?[0,0,0]:[0,1,2].map(i=>Number(d.items&&d.items[i]&&d.items[i].p)||0)}
       const src=JSON.stringify(dp);let h=0;for(let i=0;i<src.length;i++)h=(h*31+src.charCodeAt(i))|0;h=String(h);
       const ms=await db.doc('months/'+key).get().catch(()=>null);const cd=ms&&ms.exists?ms.data():{};
-      if(cd.src===h)continue; // tento stav jídelníčku už se převzal (ruční úpravy cen v obědech se tím nepřepisují)
+      if(cd.src===h||cd.closed)continue; // tento stav jídelníčku už se převzal (ruční úpravy cen v obědech se tím nepřepisují)
       const old=cd.p||{},np=Object.assign({},old);let ch=0;
       for(const d in dp){const o=Array.isArray(old[d])?old[d].map(Number):null;if(!o||o.join()!==dp[d].join())ch++;np[d]=dp[d]}
       if(await saveDoc('months/'+key,{p:np,src:h},true)&&ch){tot+=ch;mon.push(MN[+key.slice(5)-1]+' '+key.slice(0,4)+' ('+ch+' dní)')}
@@ -1045,10 +1100,10 @@ async function readMenu(file){if(!db)return toast('Aplikace není připojená k 
     if(!key)throw new Error('V dokumentu jsem nenašel žádné dny s datem (např. „Úterý 1.12.2026“).');
     showMenu(key,days[key]);
   }catch(e){toast('Jídelníček se nepodařilo přečíst: '+(e.message||e))}finally{b.disabled=false;b.textContent=t}}
-async function showMenu(key,days){
+async function showMenu(key,days){if(isClosed(key))return toast('Měsíc '+key+' je uzavřený.');
   const[y,mo]=key.split('-').map(Number),n=new Date(y,mo,0).getDate();
   const s=await db.doc('months/'+key).get().catch(()=>null);const cur=s&&s.exists&&s.data().p||{};
-  const old=d=>Array.isArray(cur[d])?cur[d].map(Number):DEF();
+  const old=d=>Array.isArray(cur[d])?cur[d].map(Number):DEF(key);
   const np={};let ch=0,miss=[],rows='';
   for(let d=1;d<=n;d++){const x=days[d],o=old(d);np[d]=x?x.p:o;if(!x)miss.push(d);const diff=x&&o.join()!==x.p.join();if(diff)ch++;
     const wdn=WD[(new Date(y,mo-1,d).getDay()+6)%7];
@@ -1058,7 +1113,7 @@ async function showMenu(key,days){
   <table class="t"><thead><tr><th>Den</th><th class="n">Teď</th><th class="n">Podle jídelníčku</th></tr></thead><tbody>${rows}</tbody></table>
   <div class="row"><button class="pri" id="jmOk">Uložit ceny</button><button id="jmNo">Zrušit</button></div></div>`;m.classList.remove('hide');
   $('#jmNo').onclick=()=>m.classList.add('hide');
-  $('#jmOk').onclick=async()=>{if(await saveDoc('months/'+key,{p:np})){m.classList.add('hide');if(key!==S.month)setMonth(key);cDraft=null;toast(`Ceny za ${MN[mo-1]} ${y} uloženy podle jídelníčku.`);render()}}}
+  $('#jmOk').onclick=async()=>{if(await saveDoc('months/'+key,{p:np},true)){m.classList.add('hide');if(key!==S.month)setMonth(key);cDraft=null;toast(`Ceny za ${MN[mo-1]} ${y} uloženy podle jídelníčku.`);render()}}}
 $('#jExp').onclick=exportJson;$('#bkDir').onclick=()=>autoBackup(true);$('#jImpB').onclick=()=>{if(!db)return toast('Aplikace není připojená k databázi. Otevřete ji přes adresu vidlak3-coder.github.io/obedy a přihlaste se.');$('#jImp').click()};
 $('#jImp').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importJson(f)};
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
@@ -1069,12 +1124,18 @@ let started=false;
 function start(){if(started)return;started=true;
   const tm=setTimeout(()=>{if(!S.cReady)toast('Data z cloudu zatím nedorazila – zkontrolujte připojení.')},10000);
   db.doc('config/main').onSnapshot(s=>{S.cfg=s.exists?s.data():null;S.gReady=true;render()},e=>{S.gReady=true;denied(e)});
-  db.collection('customers').onSnapshot(q=>{S.custs=q.docs.map(d=>Object.assign({id:d.id},d.data()));S.cReady=true;if(!q.metadata.fromCache)clearTimeout(tm);
+  /* strávníci se ukážou, až jsou načtené i měsíce (bez nich by polévky a ceny byly chvíli podle starého nastavení) */
+  let cu=null;const both=()=>{if(cu&&S.mLoaded){S.custs=cu;S.cReady=true}};
+  db.collection('months').onSnapshot(q=>{const o=JSON.stringify((S.mdoc||{}).p||null);S.months=new Map(q.docs.map(d=>[d.id,d.data()]));S.mv={};S.mdoc=S.months.get(S.month)||null;if(JSON.stringify((S.mdoc||{}).p||null)!==o)cDraft=null;
+    S.mLoaded=true;S.ready=!!S.oReady;both();render()},denied);
+  db.collection('customers').onSnapshot(q=>{cu=q.docs.map(d=>Object.assign({id:d.id},d.data()));both();if(!q.metadata.fromCache)clearTimeout(tm);
     if(S.route&&!routes().some(r=>r.id===S.route))S.route=null;render()},e=>{clearTimeout(tm);denied(e)});
   setMonth(S.month)}
 function denied(e){if(e&&e.code==='permission-denied'){$('#login').classList.remove('hide');$('#loginTxt').textContent='Účet '+(firebase.auth().currentUser?.email||'')+' nemá přístup k datům. Požádejte správce o přidání do pravidel Firestore, nebo se přihlaste jiným účtem.';$('#loginB').textContent='Přihlásit jiným účtem';for(const v of document.querySelectorAll('main,#pal'))v.classList.add('hide')}else toast('Chyba připojení ('+(e&&e.code)+')')}
 (()=>{
   try{const v=localStorage.getItem('obedy-view');if(v)S.view=v;S.route=localStorage.getItem('obedy-route')}catch(_){}
+  /* odkaz z jiné stránky rovnou na záložku, např. index.html#stitky */
+  {const v={stitky:'labels',zadat:'entry',kuchyn:'kitchen',vyuctovani:'bill',stravnici:'people',ceny:'prices',data:'prices'}[location.hash.slice(1)];if(v){S.view=v;try{localStorage.setItem('obedy-view',v)}catch(_){}history.replaceState(null,'',location.pathname+location.search)}}
   const cfg=window.FIREBASE_CONFIG;
   if(!window.firebase||!cfg||!cfg.apiKey||/VLOZ/.test(cfg.apiKey)){S.noDb=true;render();$('#gw').innerHTML='<div class="empty">Aplikace není připojená k databázi. Tento soubor neotevírejte z počítače – nahrajte ho na GitHub a otevřete adresu <b>vidlak3-coder.github.io/obedy</b>.</div>';return}
   firebase.initializeApp(cfg);

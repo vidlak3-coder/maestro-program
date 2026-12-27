@@ -35,13 +35,14 @@
   function tmo(p, ms) { return Promise.race([p, new Promise(function (_, ko) { setTimeout(function () { ko(new Error('cloud neodpovídá')); }, ms); })]); }
 
   /* ---------- data: datum -> { items, navrh } ---------- */
+  function soupOf(d) { return d.soup ? (typeof d.soup === 'string' ? d.soup : d.soup.n || '') : ''; }
   function buildDays(store, hist) {
     var M = {};
-    (hist || []).forEach(function (d) { M[d.date] = { items: d.closed ? [] : d.items || [] }; });
+    (hist || []).forEach(function (d) { M[d.date] = { items: d.closed ? [] : d.items || [], soup: soupOf(d), closed: !!d.closed }; });
     for (var ym in store || {}) {
       var vs = store[ym] || [], v = vs.find(function (x) { return x.final; }) || vs[0];
       if (!v) continue;
-      ((v.final && v.finalDays) || v.days || []).forEach(function (d) { M[d.date] = { items: d.closed ? [] : d.items || [], navrh: !v.final }; });
+      ((v.final && v.finalDays) || v.days || []).forEach(function (d) { M[d.date] = { items: d.closed ? [] : d.items || [], soup: soupOf(d), closed: !!d.closed, navrh: !v.final }; });
     }
     return M;
   }
@@ -67,7 +68,8 @@
     if (!user) return null;
     var col = firebase.firestore().collection('maestro'), get = function (id) { return tmo(col.doc(id).get({ source: 'server' }), 15000); };
     var c = read(CACHE, {}), s = await get('data'), store = {};
-    if (s.exists && s.data().json) store = JSON.parse((JSON.parse(s.data().json).keys || {}).maestro_v2 || '{}');
+    var keys = s.exists && s.data().json ? JSON.parse(s.data().json).keys || {} : {};
+    store = JSON.parse(keys.maestro_v2 || '{}');
     /* historie (starší měsíce z Wordu) je velká, stahuje se jen po změně a ukládají se z ní jen aktuální dny */
     var hist = c.hist || [], ver = c.ver || '', h = await get('historie');
     if (h.exists && h.data().n && ver !== h.data().len + '|' + h.data().saved) {
@@ -78,7 +80,18 @@
     }
     write(CACHE, { store: store, hist: hist, ver: ver });
     await syncDone(col).catch(function (e) { console.warn('objednáno', e); });
-    return { store: store, hist: hist };
+    return { store: store, hist: hist, daily: JSON.parse(keys.maestro_daily || '{}') };
+  }
+  /* počty objednaných obědů na dnešek a zítřek: { datum: { 1: A, 2: B, 3: C, n: celkem } } */
+  async function counts(dates) {
+    var out = {}, col = firebase.firestore().collection('orders'), M = {};
+    dates.forEach(function (d) { (M[d.slice(0, 7)] = M[d.slice(0, 7)] || []).push(d); });
+    for (var ym in M) {
+      var q = await tmo(col.where('m', '==', ym).get({ source: 'server' }), 15000);
+      M[ym].forEach(function (d) { out[d] = { 1: 0, 2: 0, 3: 0, n: 0 }; });
+      q.docs.forEach(function (x) { var o = x.data(); M[ym].forEach(function (d) { String(o['d' + +d.slice(8)] || '').replace(/[1-3]/g, function (c) { out[d][c]++; out[d].n++; return c; }); }); });
+    }
+    return out;
   }
 
   /* ---------- odškrtnutí „objednáno“: klíč datum|jídlo -> { v: ano/ne, t: kdy } ; platí novější změna ---------- */
@@ -116,6 +129,38 @@
       });
     });
     return out;
+  }
+
+  /* ---------- karty Dnes a Zítra ---------- */
+  var CNT = {};
+  function renderDny(days) {
+    var box = document.getElementById('dny'); if (!box) return;
+    box.textContent = '';
+    ['Dnes', 'Zítra'].forEach(function (t, i) {
+      var date = addD(iso(new Date()), i), d = days[date], n = CNT[date], s = el('section', 'den'), h = el('h2', '', t);
+      h.appendChild(el('small', '', DN[pd(date).getDay()] + ' ' + dm(date))); s.appendChild(h);
+      if (!d) s.appendChild(el('p', '', 'Jídelníček na tento den tu zatím není.'));
+      else if (d.closed) s.appendChild(el('p', '', 'Zavřeno'));
+      else {
+        if (d.navrh) s.appendChild(el('p', 'w', 'Jídelníček je zatím návrh.'));
+        s.appendChild(el('p', '', 'Polévka: ' + (d.soup || 'není zadaná')));
+      }
+      for (var k = 1; k <= Math.max(3, d ? d.items.length : 0); k++) {
+        var it = d && d.items[k - 1], c = n && n[k] || 0;
+        if (!it && !c) continue;
+        var r = el('div'); r.appendChild(el('b', '', 'ABCDEFGH'[k - 1])); r.appendChild(el('span', it ? '' : 'w', it ? it.n : d ? '⚠ objednáno, ale nevaří se' : 'objednáno'));
+        if (n && k < 4) r.appendChild(el('em', '', c + '×'));
+        s.appendChild(r);
+      }
+      if (n) { var p = el('p', 'ce', 'Objednáno obědů: '); p.appendChild(el('strong', '', String(n.n))); s.appendChild(p); }
+      box.appendChild(s);
+    });
+  }
+  /* stav přihlášení v horní liště */
+  function stav(t, c, go) {
+    var hd = document.querySelector('header'), e = document.getElementById('hst'); if (!hd) return;
+    if (!e) { e = el('button', 'cst'); e.id = 'hst'; e.type = 'button'; hd.appendChild(e); }
+    e.className = 'cst ' + (c || ''); e.textContent = t; e.onclick = function () { location.href = BASE + (go || 'nastaveni.html'); };
   }
 
   /* ---------- karta na úvodní stránce ---------- */
@@ -201,7 +246,7 @@
 
   /* ---------- spuštění ---------- */
   var DAYS = {}, NOTE = '', lastRun = 0;
-  function show(d, note) { DAYS = buildDays(d.store, d.hist); NOTE = note || ''; render(DAYS, NOTE); }
+  function show(d, note) { DAYS = buildDays(d.store, d.hist); NOTE = note || ''; renderDny(DAYS); render(DAYS, NOTE); }
   async function run() {
     lastRun = Date.now();
     var loc = localData(), has = Object.keys(loc.store).length || loc.hist.length;
@@ -210,9 +255,17 @@
       if (!/^https?:$/.test(location.protocol)) show(loc);
       else {
         var c = await cloudData();
-        if (c) show(c); else show(localData(), 'Nejste přihlášeni. Otevřete Jídelníčky a přihlaste se, ať je upozornění podle aktuálního jídelníčku.');
+        if (c) {
+          show(c);
+          var neu = localStorage.getItem('mae_base'); /* boot.js: v zařízení jsou změny, které ještě nejsou v cloudu */
+          if (neu) stav('⚠ Neuložené změny, otevřete Jídelníčky', 'warn', 'jidelnicky/jidelnicky.html'); else stav('✓ Uloženo v cloudu');
+          var t = iso(new Date());
+          CNT = await counts([t, addD(t, 1)]).catch(function (e) { console.warn('počty obědů', e); return {}; });
+          renderDny(DAYS);
+          if (window.MENICKA && !neu) window.MENICKA.auto(window.MENICKA.complete(c.daily, c.store, c.hist)); /* 10 dní dopředu */
+        } else { stav('Nepřihlášeno – přihlásit se', 'bad', 'jidelnicky/jidelnicky.html'); show(localData(), 'Nejste přihlášeni. Otevřete Jídelníčky a přihlaste se, ať je tu aktuální jídelníček.'); }
       }
-    } catch (e) { console.warn('objednat', e); show(localData(), 'Nepodařilo se načíst jídelníček z cloudu, upozornění je podle posledních dat v tomto zařízení.'); }
+    } catch (e) { console.warn('objednat', e); stav('⚠ Bez spojení s cloudem', 'warn'); show(localData(), 'Nepodařilo se načíst jídelníček z cloudu, upozornění je podle posledních dat v tomto zařízení.'); }
     if (LN() && Object.keys(DAYS).length) { await schedule(DAYS); render(DAYS, NOTE); }
   }
   /* stránka zůstává otevřená i několik dní: po návratu na ni se znovu načte */

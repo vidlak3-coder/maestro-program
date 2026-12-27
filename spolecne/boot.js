@@ -1,7 +1,8 @@
 /* Maestro – spouštěč online verze.
    Program (kód) je na webu, ale VŠECHNA data (historie jídelníčků, uložené jídelníčky, oblíbená, nastavení)
-   jsou ve složce na počítači (OneDrive). Při prvním spuštění se složka vybere, pak si ji prohlížeč pamatuje.
-   Soubory ve složce: historie.json (historie 2017+) a maestro-data.json (vše, co program ukládá). */
+   jsou po přihlášení v cloudu (Firebase). Bez přihlášení se pracuje se složkou na počítači (historie.json a maestro-data.json).
+   Ukládání do cloudu nic nepřepisuje naslepo: před uložením se načte stav z cloudu a změny se sloučí (spolecne/slouceni.js).
+   Když se na dvou zařízeních změnil týž den, program se zeptá, která verze má zůstat. */
 (function () {
   'use strict';
   var LIBS = (document.currentScript.getAttribute('data-libs') || '').split(',').filter(Boolean);
@@ -18,16 +19,18 @@
   /* ---------- ukládání do složky při každé změně dat ---------- */
   var _set = Storage.prototype.setItem, _rem = Storage.prototype.removeItem;
   function mine(k) { return typeof k === 'string' && k.indexOf('maestro_') === 0; }
-  Storage.prototype.setItem = function (k, v) { _set.call(this, k, v); if (this === localStorage && mine(k)) later(); };
+  Storage.prototype.setItem = function (k, v) { var ch = this !== localStorage || !mine(k) || this.getItem(k) !== String(v); _set.call(this, k, v); if (this === localStorage && mine(k) && ch) later(); };
   Storage.prototype.removeItem = function (k) { _rem.call(this, k); if (this === localStorage && mine(k)) later(); };
   function snapshot() {
     var o = {};
     for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (mine(k)) o[k] = localStorage.getItem(k); }
     return o;
   }
-  function later() { if (loading || !DIR) return; clearTimeout(timer); timer = setTimeout(flush, 400); setBadge('ukládám…'); }
+  function later() { if (loading || !DIR) return; if (VIRTUAL) markDirty(); clearTimeout(timer); timer = setTimeout(flush, 400); setBadge('ukládám…'); }
   async function flush() {
     if (!DIR) return;
+    clearTimeout(timer); timer = null;
+    if (VIRTUAL) return syncData();
     try {
       var obj = { maestro: 'data', saved: new Date().toISOString(), keys: snapshot() };
       var body = JSON.stringify(obj);
@@ -38,6 +41,121 @@
       dailyCopy(body);
       cloudPut(obj);
     } catch (e) { setBadge('⚠ nepodařilo se uložit: ' + e.message, true); }
+  }
+
+  /* ---------- cloudový režim: ukládání se sloučením změn z jiných zařízení ----------
+     BASE = data, která byla v cloudu naposledy, když je toto zařízení vidělo. Dokud tu jsou neuložené změny,
+     drží se BASE i v localStorage (mae_base), takže se nic neztratí ani po zavření stránky nebo bez internetu. */
+  var BASE = {}, DIRTY = false, BK = 'mae_base', running = null, again = false, seenRev = '', retry = null;
+  function me() { return (CUSER && (CUSER.uid || CUSER.email)) || ''; }
+  function markDirty() { if (DIRTY) return; DIRTY = true; saveBase(); }
+  function saveBase() { try { _set.call(localStorage, BK, JSON.stringify({ u: me(), keys: BASE })); } catch (e) { console.warn('mae_base', e); } }
+  function readBase() { try { var b = JSON.parse(localStorage.getItem(BK)); return b && b.u === me() && b.keys ? b.keys : null; } catch (e) { return null; } }
+  function sameKeys(a, b) { var k = Object.keys(a); return k.length === Object.keys(b).length && k.every(function (x) { return a[x] === b[x]; }); }
+  function revOf(v) { return v ? v.saved + '|' + (v.json || '').length : ''; }
+  function announce(keys) { if (keys.length && !loading) window.dispatchEvent(new CustomEvent('maestro-remote', { detail: { keys: keys } })); }
+  /* zapíše do localStorage bez dalšího ukládání a stránce oznámí, co se změnilo */
+  function putLocal(keys) {
+    var ch = [], cur = snapshot();
+    Object.keys(cur).forEach(function (k) { if (!(k in keys)) { _rem.call(localStorage, k); ch.push(k); } });
+    Object.keys(keys).forEach(function (k) { if (mine(k) && cur[k] !== keys[k]) { _set.call(localStorage, k, keys[k]); ch.push(k); } });
+    announce(ch);
+  }
+  /* převezme stav z cloudu a zachová místní neuložené změny */
+  async function mergeIn(rem) {
+    var M = window.MAESTRO_SLOUCENI, loc = snapshot(), res = M.merge(BASE, loc, rem);
+    if (res.conf.length) res.keys = M.resolve(res, await askConf(res.conf), rem);
+    /* co se tu změnilo během dotazu, zůstává */
+    var now = snapshot(), out = sameKeys(now, loc) ? res.keys : M.merge(loc, now, res.keys).keys;
+    BASE = rem; if (DIRTY) saveBase();
+    putLocal(out);
+  }
+  async function syncOnce() {
+    var ref = CLOUD.collection(COL).doc('data');
+    for (var n = 0; n < 8; n++) {
+      var s = await tmo(ref.get({ source: 'server' }), 20000), v = s.exists ? s.data() : null, rev = revOf(v);
+      seenRev = rev;
+      await mergeIn(v && v.json ? JSON.parse(v.json).keys || {} : {});
+      var keys = snapshot();
+      if (v && sameKeys(keys, BASE)) return done(v.json, v.saved);
+      var saved = new Date().toISOString(), json = JSON.stringify({ maestro: 'data', saved: saved, keys: keys });
+      if (json.length > 900000) throw new Error('data jsou příliš velká pro jeden záznam');
+      /* zapíše se jen tehdy, když se cloud od načtení nezměnil; jinak znovu od začátku */
+      var ok = await tmo(CLOUD.runTransaction(async function (t) {
+        var d = await t.get(ref);
+        if (revOf(d.exists ? d.data() : null) !== rev) return false;
+        t.set(ref, { saved: saved, json: json }); return true;
+      }), 20000);
+      if (ok) { BASE = keys; seenRev = revOf({ saved: saved, json: json }); return done(json, saved); }
+    }
+    throw new Error('data se právě ukládají z jiného zařízení');
+  }
+  async function done(json, saved) {
+    if (sameKeys(snapshot(), BASE)) { DIRTY = false; _rem.call(localStorage, BK); } else saveBase();
+    lastSaved = cloudOk = new Date().toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' }); cloudErr = ''; OFFLINE = false;
+    DIR.keep(json, saved);
+    await DIR.upload();
+  }
+  function syncData() {
+    if (running) { again = true; return running; }
+    clearTimeout(retry);
+    running = (async function () {
+      do { again = false; await syncOnce(); } while (again);
+    })().catch(function (e) {
+      if (netErr(e)) OFFLINE = true; else { cloudErr = errTxt(e); console.error('ukládání', e); }
+      if (DIRTY || OFFLINE) retry = setTimeout(syncData, 30000);
+    }).then(function () { running = null; setBadge(''); });
+    return running;
+  }
+  function errTxt(e) { return e && e.code === 'permission-denied' ? 'účet nemá přístup (pravidla Firestore)' : (e && (e.message || e.code)) || String(e); }
+  /* změny z jiných zařízení chodí hned, i když je stránka otevřená celý den */
+  function watch() {
+    CLOUD.collection(COL).doc('data').onSnapshot(function (s) {
+      if (s.metadata && (s.metadata.hasPendingWrites || s.metadata.fromCache) || !s.exists) return;
+      if (revOf(s.data()) !== seenRev) syncData();
+    }, function (e) { console.warn('sledování cloudu', e); });
+    window.addEventListener('online', function () { syncData(); });
+    /* druhá záložka ve stejném prohlížeči */
+    window.addEventListener('storage', function (e) { if (e.storageArea === localStorage && mine(e.key)) announce([e.key]); });
+  }
+  /* uloží hned a počká na výsledek (true = je v cloudu) */
+  window.MAESTRO_FLUSH = async function () { if (!VIRTUAL) { if (timer) await flush(); return !!DIR; } if (timer || running || DIRTY) { await flush(); if (running) await running; } return !DIRTY && !OFFLINE && !cloudErr; };
+
+  /* okno se střety: u každého se vybere verze; vrací [true = vzít verzi z druhého zařízení] */
+  function askConf(conf) {
+    var D = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota'], MES = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
+    var esc = function (x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    var den = function (s) { var a = s.split('-').map(Number); return D[new Date(a[0], a[1] - 1, a[2]).getDay()] + ' ' + a[2] + '. ' + a[1] + '. ' + a[0]; };
+    var mes = function (ym) { return MES[+ym.slice(5) - 1] + ' ' + ym.slice(0, 4); };
+    var jmeno = function (ym, id) { try { var v = JSON.parse(localStorage.getItem('maestro_v2'))[ym].find(function (x) { return x.id === id; }); return v ? v.name : 'jiná varianta'; } catch (e) { return 'jiná varianta'; } };
+    var obsah = function (v, p) {
+      if (p[2] === 'final') return esc(jmeno(p[1], v));
+      if (!v || typeof v !== 'object') return esc(v === true ? 'ano' : v === false ? 'ne' : v);
+      if (v.closed) return 'Zavřeno';
+      var s = v.soup && (typeof v.soup === 'string' ? v.soup : v.soup.n), L = (v.items || v.rows || []).filter(function (i) { return i && i.n; });
+      return (s ? '<div>Polévka: ' + esc(s) + '</div>' : '') + L.map(function (i, k) { return '<div>' + 'ABCDEFGHIJ'[k] + ' ' + esc(i.n) + (i.p ? ' (' + esc(i.p) + ' Kč)' : '') + '</div>'; }).join('') || '(prázdné)';
+    };
+    /* týž den se může lišit v rozpracované i finální podobě: ptá se jednou */
+    var G = [], by = {};
+    conf.forEach(function (c, i) {
+      var p = c.path, dd = p[0] === 'maestro_daily', id = p[0] + '|' + p[1] + '|' + p[2] + '|' + (p[4] || p[3] || '');
+      if (!by[id]) { by[id] = { c: c, ix: [], t: dd ? 'Denní menu, ' + den(p[1]) : p[4] ? 'Jídelníček, ' + den(p[4]) : p[2] === 'final' ? 'Finální jídelníček, ' + mes(p[1]) : 'Jídelníček ' + mes(p[1]) + (p[3] === 'name' ? ', název' : '') }; G.push(by[id]); }
+      by[id].ix.push(i);
+    });
+    return new Promise(function (ok) {
+      var o = document.createElement('div'); o.id = 'mae-stret'; o.className = 'noprint'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
+      o.style.cssText = 'position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:10px;font:15px/1.4 "Segoe UI",system-ui,sans-serif;color:#222';
+      var box = function (g, i, w, t, v, on) { return '<label style="flex:1 1 220px;border:1px solid #ccc;border-radius:8px;padding:9px 11px;cursor:pointer;display:block"><input type="radio" name="st' + i + '" value="' + w + '"' + (on ? ' checked' : '') + ' style="width:18px;height:18px;min-height:0;vertical-align:-3px"> <b>' + t + '</b><div style="margin-top:5px;font-size:14px">' + obsah(v, g.c.path) + '</div></label>'; };
+      o.innerHTML = '<div style="background:#fff;border-radius:12px;padding:18px 20px;width:680px;max-width:100%;max-height:92vh;overflow:auto"><h2 style="margin:0 0 6px;font-size:20px;color:#9b2d20">Změněno i na jiném zařízení</h2><p style="margin:0 0 12px">Totéž jste mezitím upravili jinde. Vyberte, co má zůstat. Ostatní změny se spojily samy.</p>' +
+        G.map(function (g, i) { return '<div style="border-top:1px solid #eee;padding:10px 0"><div style="font-weight:600;margin-bottom:6px">' + esc(g.t) + '</div><div style="display:flex;flex-wrap:wrap;gap:8px">' + box(g, i, 'l', 'Z tohoto zařízení', g.c.l, true) + box(g, i, 'r', 'Z druhého zařízení', g.c.r, false) + '</div></div>'; }).join('') +
+        '<div style="text-align:right;margin-top:8px"><button type="button" id="mae-stret-ok" style="' + BTN + '">Uložit výběr</button></div></div>';
+      document.body.appendChild(o);
+      o.querySelector('#mae-stret-ok').onclick = function () {
+        var take = []; G.forEach(function (g, i) { var r = o.querySelector('input[name=st' + i + ']:checked').value === 'r'; g.ix.forEach(function (x) { take[x] = r; }); });
+        o.remove(); ok(take);
+      };
+      o.querySelector('#mae-stret-ok').focus();
+    });
   }
 
   /* ---------- denní kopie s datem (složka zalohy, posledních 30 dní) ---------- */
@@ -158,12 +276,12 @@
     d.style.cssText = 'position:fixed;top:' + (anchor.getBoundingClientRect().bottom + 6) + 'px;right:12px;z-index:9500;width:340px;max-width:92vw;background:#fff;color:#222;border:1px solid #bbb;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.3);padding:14px 16px;font:13px/1.5 system-ui,sans-serif';
     var esc = function (x) { return String(x).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); };
     var row = function (k, v) { return '<div style="display:flex;gap:8px;padding:2px 0"><span style="color:#777;min-width:112px">' + k + '</span><span style="flex:1;word-break:break-word">' + v + '</span></div>'; };
-    var ok = !cloudErr;
-    d.innerHTML = '<div style="font-weight:700;font-size:15px;margin-bottom:6px;color:' + (ok ? '#1b6e2e' : '#b00020') + '">' + (ok ? '✔ Cloud funguje' : '✖ Problém s cloudem') + '</div>' +
+    var ok = !cloudErr && !OFFLINE;
+    d.innerHTML = '<div style="font-weight:700;font-size:15px;margin-bottom:6px;color:' + (ok ? '#1b6e2e' : '#b00020') + '">' + (ok ? '✔ Cloud funguje' : OFFLINE ? '⚠ Bez internetu' : '✖ Problém s cloudem') + '</div>' +
       row('Přihlášený účet', esc(CUSER.email || '?')) +
       row('Poslední synchronizace', cloudOk ? 'dnes v ' + esc(cloudOk) : 'zatím od otevření stránky neproběhla') +
-      row('Stav', ok ? 'vše je aktuální' : esc(cloudErr)) +
-      row('Kde jsou data', VIRTUAL ? 'jen v cloudu (Firebase)' : 'složka <b>' + esc(DIR ? DIR.name : '?') + '</b> na počítači + kopie v cloudu') +
+      row('Stav', OFFLINE ? 'změny jsou uložené v tomto zařízení, do cloudu se pošlou samy po připojení' : !ok ? esc(cloudErr) : DIRTY ? 'ukládám změny' : 'vše je uložené') +
+      row('Kde jsou data', VIRTUAL ? 'v cloudu (Firebase) a kopie v tomto zařízení' : 'složka <b>' + esc(DIR ? DIR.name : '?') + '</b> na počítači + kopie v cloudu') +
       row('Poslední uložení', lastSaved ? esc(lastSaved) : 'od otevření stránky nic neuloženo') +
       '<div style="color:#777;font-size:12px;margin:8px 0">Jídelníčky a denní menu se po přihlášení načtou na každém zařízení. Přístup má jen tento Google účet.</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><button id="mae-cs" style="padding:5px 10px;cursor:pointer">🔄 Synchronizovat teď</button><button id="mae-co" style="padding:5px 10px;cursor:pointer">Odhlásit</button><button id="mae-cx" style="padding:5px 10px;cursor:pointer;margin-left:auto">Zavřít</button></div>';
@@ -172,16 +290,20 @@
     var away = function (e) { if (!d.contains(e.target) && e.target !== anchor) close(); };
     setTimeout(function () { document.addEventListener('click', away, true); }, 0);
     d.querySelector('#mae-cx').onclick = close;
-    d.querySelector('#mae-cs').onclick = function () { close(); try { window.MAESTRO_SYNC && window.MAESTRO_SYNC(); if (window.MAESTRO_FLUSH) window.MAESTRO_FLUSH(); } catch (e) { } setTimeout(function () { setBadge(lastSaved ? 'uloženo ' + lastSaved : 'načteno'); }, 2500); };
+    d.querySelector('#mae-cs').onclick = function () { close(); try { if (VIRTUAL) syncData(); else { window.MAESTRO_SYNC(); flush(); } } catch (e) { } setTimeout(function () { setBadge(lastSaved ? 'uloženo ' + lastSaved : 'načteno'); }, 2500); };
     d.querySelector('#mae-co').onclick = function () { if (confirm('Odhlásit z Google účtu? Cloud pak přestane fungovat, dokud se znovu nepřihlásíte.')) firebase.auth().signOut().then(function () { location.reload(); }); };
   }
-  /* stav cloudu: [text, barva] – vždy viditelný vpravo dole */
+  /* stav cloudu: [text, druh] – v horní liště */
   function cloudStatus() {
-    if (CUSER) return cloudErr ? ['☁ ✖ Cloud: ' + cloudErr, '#b00020'] : ['☁ ✔ Přihlášen (' + (CUSER.email || 'Google') + ') · cloud aktuální' + (cloudOk ? ' ' + cloudOk : ''), '#1b6e2e'];
-    if (CLOUD) return ['☁ ✖ NEPŘIHLÁŠEN – klikněte sem a přihlaste se přes Google', '#b00020'];
-    return ['☁ Bez cloudu' + (cloudErr ? ' (' + cloudErr + ')' : ''), '#8a5a00'];
+    if (CUSER) {
+      if (cloudErr) return ['✖ Neuloženo: ' + cloudErr, 'bad'];
+      if (OFFLINE) return ['⚠ Bez internetu, uloženo jen v zařízení', 'warn'];
+      return DIRTY || running ? ['Ukládám…', ''] : ['✓ Uloženo v cloudu', ''];
+    }
+    if (CLOUD) return ['Nepřihlášeno – přihlásit se', 'bad'];
+    return ['Bez cloudu' + (cloudErr ? ' (' + cloudErr + ')' : ''), 'warn'];
   }
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden' && timer) { clearTimeout(timer); timer = null; flush(); } });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden' && timer) flush(); });
 
   /* ---------- malý štítek vpravo dole ---------- */
   var badge = null, cbadge = null;
@@ -197,20 +319,16 @@
     var cs = cloudStatus();
     badge.textContent = '📁 ' + (DIR ? DIR.name : '') + ' · ' + t;
     badge.style.color = bad ? '#b00020' : '#555'; badge.style.fontSize = '11px';
-    /* stav cloudu (přihlášení) – vpravo v červené liště nahoře */
+    /* stav cloudu (přihlášení) – vpravo v horní liště */
     var hd = document.querySelector('header');
     if (hd) {
       if (!cbadge) {
-        cbadge = document.createElement('span'); cbadge.className = 'noprint';
-        cbadge.style.cssText = 'margin-left:auto;font:600 13px system-ui,sans-serif;background:#fff;border:2px solid #bbb;border-radius:14px;padding:3px 12px;white-space:nowrap';
-        if (getComputedStyle(hd).display !== 'flex') { hd.style.display = 'flex'; hd.style.alignItems = 'center'; hd.style.flexWrap = 'wrap'; }
+        cbadge = document.createElement('button'); cbadge.type = 'button'; cbadge.title = 'Klikněte pro podrobnosti';
         hd.appendChild(cbadge);
+        cbadge.onclick = function (ev) { ev.stopPropagation(); if (CLOUD && !CUSER) cloudLogin(); else if (CUSER) cloudPanel(cbadge); };
       }
-      cbadge.textContent = cs[0]; cbadge.style.color = cs[1]; cbadge.style.borderColor = cs[1];
-      cbadge.style.cursor = (CLOUD && !CUSER) ? 'pointer' : 'default';
-      cbadge.title = 'Klikněte pro podrobnosti';
-      cbadge.onclick = function (ev) { ev.stopPropagation(); if (CLOUD && !CUSER) cloudLogin(); else cloudPanel(cbadge); };
-      badge.style.display = '';
+      cbadge.className = 'noprint cst ' + cs[1]; cbadge.textContent = cs[0];
+      badge.style.display = VIRTUAL ? 'none' : ''; /* v cloudu stačí stav nahoře */
     } else { badge.textContent = cs[0] + '  |  ' + badge.textContent; }
     badge.style.cursor = 'default';
     badge.onclick = function () { if (CLOUD && !CUSER) cloudLogin(); };
@@ -295,20 +413,51 @@
   /* ---------- cloudový režim: „virtuální složka“ nad Firebase ----------
      Programy dál pracují s DIR jako se složkou (getDirectoryHandle, getFileHandle, entries, createWritable, removeEntry),
      ale soubory jsou v cloudu: maestro-data.json -> maestro/data, historie.json -> maestro/historie_N, ostatní -> maestro_files. */
-  var VIRTUAL = false;
+  var VIRTUAL = false, OFFLINE = false;
+  /* kopie cloudových dat v zařízení (IndexedDB): bez internetu program běží z ní; soubory uložené bez internetu se nahrají po připojení.
+     Vlastní data (maestro-data.json) se slučují zvlášť, viz syncData. */
+  function cdb() { return new Promise(function (ok, ko) { var r = indexedDB.open('maestro_cache', 1); r.onupgradeneeded = function () { r.result.createObjectStore('c'); }; r.onsuccess = function () { ok(r.result); }; r.onerror = function () { ko(r.error); }; }); }
+  async function cacheGet() { try { var d = await cdb(); return await new Promise(function (ok) { var q = d.transaction('c').objectStore('c').get(me()); q.onsuccess = function () { ok(q.result || null); }; q.onerror = function () { ok(null); }; }); } catch (e) { return null; } }
+  async function cachePut(o) { try { var d = await cdb(); await new Promise(function (ok) { var t = d.transaction('c', 'readwrite'); t.objectStore('c').put(o, me()); t.oncomplete = ok; t.onerror = ok; }); } catch (e) { } }
+  function tmo(p, ms) { return Promise.race([p, new Promise(function (_, ko) { setTimeout(function () { var e = new Error('časový limit'); e.code = 'timeout'; ko(e); }, ms); })]); }
+  function netErr(e) { return navigator.onLine === false || !!(e && (e.code === 'unavailable' || e.code === 'timeout' || e.code === 'deadline-exceeded' || /offline|network|časový limit/i.test(e.message || ''))); }
   function makeCloudDir() {
-    var files = {};
+    var files = {}, base = {}, dirty = {};
     function nf() { var e = new Error('Soubor nebo složka neexistuje'); e.name = 'NotFoundError'; return e; }
+    function saveCache() { return cachePut({ files: files, base: base, dirty: dirty, t: Date.now() }); }
     async function load() {
+      var cache = await cacheGet();
+      if (navigator.onLine !== false) {
+        try {
+          await tmo(loadCloud(), 30000);
+          OFFLINE = false; base = {}; for (var k in files) base[k] = files[k].mtime;
+          dirty = {};
+          if (cache && cache.dirty) for (var p in cache.dirty) {
+            var lf = cache.files && cache.files[p]; if (!lf) continue;
+            /* soubor uložený bez internetu; když se mezitím změnil i v cloudu, odloží se do zalohy */
+            var q = !files[p] || files[p].mtime <= (cache.base[p] || 0) + 2000 ? p : 'zalohy/offline-' + new Date().toISOString().replace(/[:.]/g, '-') + '-' + p.split('/').pop();
+            files[q] = { text: lf.text, mtime: Date.now() }; dirty[q] = 1;
+          }
+          await upload(); await saveCache();
+          return;
+        } catch (e) { if (!cache || !netErr(e)) throw e; }
+      }
+      if (!cache) throw new Error('Není internet a v tomto zařízení zatím nejsou uložená žádná data. Připojte se jednou k internetu a otevřete program.');
+      files = cache.files || {}; base = cache.base || {}; dirty = cache.dirty || {}; OFFLINE = true;
+    }
+    async function upload() {
+      for (var p in dirty) { await tmo(persist(p, files[p].text), 20000); delete dirty[p]; base[p] = files[p].mtime; await saveCache(); }
+    }
+    async function loadCloud() {
       files = {};
-      var s = await CLOUD.collection(FILES_COL).get();
+      var s = await CLOUD.collection(FILES_COL).get({ source: 'server' });
       s.forEach(function (d) { var v = d.data(); if (v && v.path && typeof v.text === 'string') files[v.path] = { text: v.text, mtime: v.mtime || 0 }; });
-      var dd = await CLOUD.collection(COL).doc('data').get();
-      if (dd.exists && dd.data().json) files[DATAFILE] = { text: dd.data().json, mtime: Date.parse(dd.data().saved) || Date.now() };
-      var hm = await CLOUD.collection(COL).doc('historie').get();
+      var dd = await CLOUD.collection(COL).doc('data').get({ source: 'server' });
+      if (dd.exists && dd.data().json) { files[DATAFILE] = { text: dd.data().json, mtime: Date.parse(dd.data().saved) || Date.now() }; seenRev = revOf(dd.data()); }
+      var hm = await CLOUD.collection(COL).doc('historie').get({ source: 'server' });
       if (hm.exists && hm.data().n) {
         var parts = [];
-        for (var i = 0; i < hm.data().n; i++) { var p = await CLOUD.collection(COL).doc('historie_' + i).get(); parts.push(p.exists ? p.data().part : ''); }
+        for (var i = 0; i < hm.data().n; i++) { var p = await CLOUD.collection(COL).doc('historie_' + i).get({ source: 'server' }); parts.push(p.exists ? p.data().part : ''); }
         var txt = parts.join('');
         if (txt.length === hm.data().len) files[HISTFILE] = { text: txt, mtime: Date.parse(hm.data().saved) || 0 };
       }
@@ -336,7 +485,11 @@
           var buf = '';
           return {
             write: async function (x) { buf += (typeof x === 'string') ? x : (x && x.text ? await x.text() : String(x)); },
-            close: async function () { await persist(path, buf); files[path] = { text: buf, mtime: Date.now() }; }
+            close: async function () {
+              try { await tmo(persist(path, buf), 20000); files[path] = { text: buf, mtime: Date.now() }; base[path] = files[path].mtime; delete dirty[path]; }
+              catch (e) { if (!netErr(e)) throw e; OFFLINE = true; files[path] = { text: buf, mtime: Date.now() }; dirty[path] = 1; setBadge(''); clearTimeout(retry); retry = setTimeout(syncData, 30000); }
+              await saveCache();
+            }
           };
         }
       };
@@ -359,8 +512,9 @@
         removeEntry: async function (n) {
           var p = prefix + n;
           if (!files[p]) throw nf();
-          delete files[p];
-          if (p !== DATAFILE && p !== HISTFILE) await CLOUD.collection(FILES_COL).doc(fileId(p)).delete();
+          delete files[p]; delete dirty[p]; delete base[p];
+          if (p !== DATAFILE && p !== HISTFILE) { try { await tmo(CLOUD.collection(FILES_COL).doc(fileId(p)).delete(), 20000); } catch (e) { if (!netErr(e)) throw e; } }
+          await saveCache();
         },
         entries: async function* () {
           var seen = {};
@@ -375,6 +529,8 @@
     }
     var root = dirHandle('');
     root.load = load;
+    root.upload = upload;
+    root.keep = function (json, saved) { files[DATAFILE] = { text: json, mtime: Date.parse(saved) || Date.now() }; base[DATAFILE] = files[DATAFILE].mtime; saveCache(); };
     root.has = function (p) { return !!files[p]; };
     return root;
   }
@@ -436,7 +592,13 @@
         d = c; fromCloud = true;
       }
     }
-    if (d && d.keys) {
+    var mb = VIRTUAL && readBase(), pend = false;
+    if (mb) { /* minule tu zůstaly neuložené změny: spojit je s tím, co je teď v cloudu */
+      BASE = mb; DIRTY = true;
+      await mergeIn(d && d.keys || {});
+      if (d && sameKeys(snapshot(), BASE)) { DIRTY = false; _rem.call(localStorage, BK); } else pend = true;
+    } else if (d && d.keys) {
+      if (VIRTUAL) BASE = d.keys;
       var del = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (mine(k) && !(k in d.keys)) del.push(k); }
       del.forEach(function (k) { _rem.call(localStorage, k); });
       Object.keys(d.keys).forEach(function (k) { if (mine(k)) _set.call(localStorage, k, d.keys[k]); });
@@ -448,7 +610,8 @@
     var list = document.querySelectorAll('script[type="text/x-maestro"]');
     for (var m = 0; m < list.length; m++) { var s = document.createElement('script'); s.textContent = list[m].textContent; document.head.appendChild(s); }
     setBadge(d ? 'načteno' : (VIRTUAL ? 'nový cloud' : 'nová složka'));
-    if (!d || fromCloud) flush();
+    if (VIRTUAL) { watch(); if (!d || pend) { markDirty(); flush(); } else if (OFFLINE) retry = setTimeout(syncData, 30000); }
+    else if (!d || fromCloud) flush();
     else if (CUSER && d.saved) { cloudPut(d); }
     cloudHist(window.__HIST);
     if (d) dailyCopy(JSON.stringify(d));
