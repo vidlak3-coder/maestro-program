@@ -16,9 +16,10 @@
     { id: 'zebra', test: function (n) { return /(^|[^\p{L}])žeb(ra|er|r[uůy]|írk|írek)/u.test(n) && !/hověz/.test(n); } },
     // „Plněné bramborové knedlíky“, „Bramborové knedlíky plněné uzeným masem“, „Plněné knedlíky“… ne plněný lusk s knedlíkem
     { id: 'plnene', test: function (n) { return (bramKnedl(n) && /plněn/.test(n)) || /plněn\p{L}*\s+knedl|knedl\p{L}*\s+plněn/u.test(n); } },
+    { id: 'sisky', test: function (n) { return /(^|[^\p{L}])(šiš(ky|ek|k)|šulán)/u.test(n); } }, // „Šišky s mákem“, „Bramborové šulánky s mákem“
     { id: 'bramborove', test: bramKnedl } // i jako příloha
   ];
-  var HLIDA = 'ovocné ani bramborové knedlíky, buchtičky ani žebra';
+  var HLIDA = 'ovocné ani bramborové knedlíky, buchtičky, šišky ani žebra';
   var DNI_PREDEM = 7, HODINA = 7; // každé ráno od týdne předem do dne před jídlem
 
   var CACHE = 'mae_objednat', CFG = 'mae_objednat_cfg', DONE = 'mae_objednano'; // bez „maestro_“, ať se nemíchají do dat programu
